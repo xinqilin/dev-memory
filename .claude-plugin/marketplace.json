@@ -1,0 +1,16 @@
+{
+  "name": "dev-memory",
+  "owner": {
+    "name": "bill.lin"
+  },
+  "metadata": {
+    "description": "Development memory plugins"
+  },
+  "plugins": [
+    {
+      "name": "dev-memory",
+      "source": "./plugins/dev-memory",
+      "description": "Development memory with Chinese search for Claude Code and Codex CLI: personal on its own, or shared with a team through a reviewed doc repo"
+    }
+  ]
+}

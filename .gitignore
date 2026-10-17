@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# OS
+.DS_Store
+
+# Local index / databases (the repo is never the place for these)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Transcripts and rollouts (real conversations stay local)
+*.jsonl
+# except the synthetic fixtures, which contain no real conversation
+!plugins/dev-memory/test/fixtures/**/*.jsonl
+
+# Secrets
+.env*
+
+# Project guidance files are excluded by some global gitignores; keep them tracked here
+!AGENTS.md
+!CLAUDE.md
+
+# Maintainer notes: local only, never published. They keep their own git inside.
+docs/internal/
