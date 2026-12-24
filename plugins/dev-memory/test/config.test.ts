@@ -59,7 +59,7 @@ test("a name it does not know stops everything too: it may be a misspelled exclu
   }
   // At the end of the file is where [renamed] is, and the sections 0.12 wrote are still in older files.
   for (const section of ["renamed", "embedding", "memory", "repos"]) {
-    const misplaced = ['exclude = ["/w"]', 'exclude = "/w"', 'capture.exclude = ["/w"]', 'Excludes = ["/w"]', 'exlude = "/w"', '"acme/a" = { exclude = ["/w"] }', '["acme/a"]\nexclude = ["/w"]'];
+    const misplaced = ['exclude = ["/w"]', 'exclude = "/w"', 'capture.exclude = ["/w"]', 'Excludes = ["/w"]', 'exlude = "/w"', 'exculde = "/w"', 'excude = "/w"', '"capture.exclude" = "/w"', '"acme/a" = { exclude = ["/w"] }', '["acme/a"]\nexclude = ["/w"]'];
     for (const line of misplaced) {
       const text = line.startsWith("[") ? `[${section}.${line.slice(1)}` : `[${section}]\n${line}`;
       await Bun.write(configPath(), `[capture]\nexclude = []\n${text}\n`);
@@ -71,7 +71,7 @@ test("a name it does not know stops everything too: it may be a misspelled exclu
 });
 
 test("names without an owner, and what 0.12 added at the end of the file, stop nothing", async () => {
-  await Bun.write(configPath(), '[repos]\nbilling = "~/projects/billing"\n[renamed]\nbilling = "acme/billing"\n"exlabs/app" = "acme/app"\nrepo = "/w/docs"\nbranch = "develop"\n');
+  await Bun.write(configPath(), '[repos]\nbilling = "~/projects/billing"\n[renamed]\nbilling = "acme/billing"\n"exlabs/app" = "acme/app"\nexclusive-deals = "acme/deals"\n"exclude/app" = "acme/x"\nrepo = "/w/docs"\nbranch = "develop"\n');
   expect((await loadConfig()).renamed).toMatchObject({ billing: "acme/billing", "exlabs/app": "acme/app" });
 });
 

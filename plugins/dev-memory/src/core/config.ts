@@ -88,7 +88,7 @@ export async function ensureConfig(): Promise<{ path: string; created: boolean }
   return { path, created: true };
 }
 
-/** Every name the file can hold; null takes any. The last three are what 0.12 wrote; they are ignored. */
+/** Every name the file can hold; null takes any that is not a misplaced exclusion. The last three are what 0.12 wrote; nothing reads them. */
 const KNOWN: Record<string, string[] | null> = { capture: ["exclude"], summary: ["enabled", "model"], renamed: null, embedding: null, memory: null, repos: null };
 
 /**
@@ -96,7 +96,8 @@ const KNOWN: Record<string, string[] | null> = { capture: ["exclude"], summary: 
  * else there is let through: 0.12 itself wrote its `repo` and `branch` at the end too.
  */
 function isMisplacedExclusion(key: string, value: unknown): boolean {
-  return typeof value === "object" || /^exc?l[^/]*$/i.test(key); // a list, or a table with one in it; `exlude` is one as well, `exlabs/app` is a repo
+  // A list, or a table with one in it. Misspelled as `exlude` or `exculde` it is one as well; `exclusive-deals` and `exclude/app` are repos.
+  return typeof value === "object" || /^(?:capture[._ -]?)?e(?:xc|cx|x|c)(?:lu|ul|u|l)d[^/]*$/i.test(key);
 }
 
 function unknownNames(toml: object): string[] {
