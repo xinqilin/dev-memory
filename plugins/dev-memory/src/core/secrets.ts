@@ -31,25 +31,29 @@ const CALL = String.raw`[A-Za-z_][\w.]{0,80}\([^\s"']{0,200}\)`;
 // Words joined together are let through only when one of them says so: `summer-vacation24` is a password.
 // No group repeated inside a group: that made the rule twenty times slower.
 const ALGORITHM = "(?:oauth-?[12](?:\\.\\d)?|[hrep]s(?:256|384|512)|base(?:16|32|58|64)(?:url)?|uuid-?v?[1-8])";
-const TERM = String.raw`(?:${ALGORITHM}(?:/${ALGORITHM})?|(?=[a-z_./-]{0,100}(?:token|secret|key|pwd|passwd|password|hash))[a-z]{1,40}[_./-][a-z_./-]{1,120}\d{0,2})(?=[,;.)"']*(?:[^!-~]|$))`;
+const END = String.raw`(?=[,;.)"']*(?:[^!-~]|$))`;
+const TERM = String.raw`(?:${ALGORITHM}(?:/${ALGORITHM})?|(?=[a-z_./-]{0,100}(?:token|secret|key|pwd|passwd|password|hash))[a-z]{1,40}[_./-][a-z_./-]{1,120}\d{0,2})${END}`;
 
 // One character of a value without quotes. In Chinese the next words follow without a space, so they end it: `token：不存資料庫，比對前8碼`.
 const VALUE = String.raw`[^\s"'\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]`;
 
-// The `-p` of a MySQL command, where the password follows without a space. Only behind the name of one and an option of its own, on that
-// line or one it goes on to: `ssh -p2222` and `javac -parameters` turn up next to the word mysql too. Not a variable, a port of docker's or `-p...`.
-// What follows is looked at first: looking back is slow.
+// The `-p` of a MySQL command, where the password follows without a space, on that line or one it goes on to. `mysql then ssh -p2222` is a
+// sentence: between the name and the options stands one word, or a few when the options say who connects to where (`mysqldump billing orders -u root`).
+// Not a variable, a port of docker's, a flag of a compiler or `-p...`. What follows is looked at first: looking back is slow.
 const VARIABLE = String.raw`\$(?:\w+|\{\w+\})`;
-const NOT_TYPED = String.raw`(?!"?${VARIABLE}"?[,;)]*(?![!-_a-~])|(?:(?:[\d.]{7,15}:)?\d{1,5}|${VARIABLE}):\d{1,5}(?![\w-])|["']?\.{3})`;
-const TYPED = String.raw`(?:'[^'\n]{1,80}'|"[^"\n]{1,80}"|["']?[!#-&(-~]{4,})`;
-const MYSQL = String.raw`(?<=\b(?:mysql|mariadb)[a-z-]{0,12}(?=\s+(?:\\\r?\n\s*)?-)(?:[^\n|;&\u3000-\u303f\uff00-\uffef]|\\\r?\n){0,300}\s-p)`;
+const NOT_TYPED = String.raw`(?!"?${VARIABLE}"?[,;)]*(?![!-_a-~])|(?:(?:[\d.]{7,15}:)?\d{1,5}(?:-\d{1,5})?|${VARIABLE}):\d{1,5}(?:-\d{1,5})?(?![\w-])|(?:thread|arameters)(?![!-~])|["']?\.{3})`;
+const TYPED = String.raw`(?:'[^'\n]{1,80}'(?:\\''[^'\n]{0,80}'){0,9}|"(?:[^"\\\n]|\\[^\n]){1,80}"|["']?[!#-&(-~]{4,})`;
+const GAP = String.raw`\s+(?:\\\r?\n\s*)?`;
+const WORD = String.raw`(?!-)[^\s|;&\u0080-\uffff]{1,64}${GAP}`;
+const OPTIONS = String.raw`(?:(?:${WORD})?-|(?:${WORD}){2,4}(?:-[uh]|--(?:user|host)\b))`;
+const MYSQL = String.raw`(?<=(?=[a-z-]{5,20}(?:\.exe)?${GAP}${OPTIONS})\b(?:mysql|mariadb)[a-z-]{0,12}(?:\.exe)?(?=\s)(?:[^\n|;&\u3000-\u303f\uff00-\uffef]|\\\r?\n){0,300}\s-p)`;
 
 export const SECRET_PATTERNS: [RegExp, string][] = [
   [/A[KS]IA[0-9A-Z]{16}/, "AWS access key id"],
   [/aws_secret_access_key\s*[:=]\s*\S+/i, "AWS secret access key"],
   [/gh[pousr]_[A-Za-z0-9]{16,}/, "GitHub token"],
   [/github_pat_[A-Za-z0-9_]{20,}/, "GitHub fine-grained token"],
-  [/\bgl(?:pat|rtr?|dt|ptt|cbt|oas|soat|ft|imt|agent|ffct|wt)-[A-Za-z0-9_-]{20,}/, "GitLab token"],
+  [/\bgl(?:pat|rtr?|dt|ptt|cbt|oas|soat|ft|imt|agent|ffct|wt)-[A-Za-z0-9_-]{20,}(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?/, "GitLab token"],
   [/\bnpm_[A-Za-z0-9]{36}/, "npm token"],
   [/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----/, "private key"],
   [/xox[abeprs]-[A-Za-z0-9-]{10,}|\bxapp-\d-[A-Za-z0-9-]{10,}/, "Slack token"],
@@ -77,6 +81,8 @@ export const SECRET_PATTERNS: [RegExp, string][] = [
   [new RegExp(`${NAME}\\*{0,2}\\s*[:=：]\\*{0,2}\\s*${PLACEHOLDER}(?!${CIPHER})(?![A-Za-z_][A-Za-z_.]{0,80}[([][^\\s"']{0,200}[)\\],][;,]?(?:\\s|$))(?=\\$\\{[\\w.-]{1,80}:|${VALUE}{0,200}\\d)${VALUE}{8,}`, "i"), "hard-coded credential"],
   // Here only what is typed in ASCII can be the value.
   [new RegExp(`(?:密碼|密码|金鑰|密鑰|密钥)\\*{0,2}\\s*(?:(?:(?:是|為|为|設為|設成|改為|改成)\\s*)?[:=：]\\*{0,2}|是|為|为|(?:設為|設成|改為|改成)(?=\\s*[「『“]?[!-~]{8}))\\s*[「『“]?${PLACEHOLDER}(?!${NO_PASSWORD})(?=[!-~]{0,200}\\d)[!-~]{6,}`, "i"), "hard-coded credential"],
+  // 「password 是:abc1234」: the colon says that a value follows, so one character less will do and only the name of an algorithm is let through.
+  [new RegExp(`${NAME}\\s*(?:是|為|为)\\s*:(?=(?:["']|(?!["']))${PLACEHOLDER}(?!${CIPHER}|${ALGORITHM}(?:/${ALGORITHM})?${END}))(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{7,}`, "i"), "hard-coded credential"],
   // 「token 是 …」, and 「密碼 …」 with nothing in between, unless it is about changing one (the `..` is the word itself; a
   // lookbehind in front of it is slow): only what has a letter and a digit.
   [new RegExp(`${NAME}\\s*(?:是|為|为)(?:\\s*[:：])?\\s*[「『“"']?${PLACEHOLDER}(?!${NO_PASSWORD}|${CALL}|${TERM}|:)(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{8,}`, "i"), "hard-coded credential"],

@@ -84,6 +84,7 @@ test("the keys and passwords people paste most are masked", () => {
     `gloas-${"a1".repeat(10)}`,
   ];
   for (const text of pasted) expect(redactSecrets(text)).toContain("[REDACTED:");
+  expect(redactSecrets(`glrt-${"a1".repeat(10)}.01.0w1a2b3c4 next`)).toBe("[REDACTED:GitLab token] next"); // with its version and checksum
 });
 
 test("a password with punctuation in it goes as a whole", () => {
@@ -150,6 +151,13 @@ test("a password written as the default of a placeholder is masked", () => {
     `mariadb-dump -u root -p"two hunter 2" billing`,
     "mysql -u root -password: hunter2024",
     "mysql 連線參數 -user：root -password：hunter2024",
+    "mysqldump billing -u root -phunter2 > billing.sql",
+    "mysqldump my-billing orders items \\\n  -h db -phunter2",
+    "mysqladmin ping -h localhost -uroot -phunter2",
+    "mysql.exe billing -phunter2",
+    "測試帳號 demo，password 是:hunter2，先用這組",
+    "password是:hunter-password-24",
+    "password 是:Hunter(2024)",
     "password: sha1(hunter12345)",
     "password=md5(hunter2024",
     "password: SHA256(hunter2hunter2)",
@@ -256,6 +264,9 @@ test("code and placeholders that only look like one are kept", () => {
     "專案用 mysql 跟 mybatis，@Param 拿不到名字是因為 javac 沒加 -parameters",
     "mysql mapper 編譯時加 -parameters，再用 ssh -p2222 連",
     "**`mysql -p…`** 跟 **`mysql -p...`** 都要數字",
+    "brew install mysql then ssh -p2222 host, or mysql mapper needs -parameters",
+    "gcc -I/usr/include/mysql -lmysqlclient -pthread",
+    "docker run --name mysql -p3306-3310:3306-3310 mysql:8",
     "SG.AbstractSecurityGroupRule.createSecurityGroupRule",
     "mysql --port 3306 --protocol=tcp",
   ]) {
@@ -263,7 +274,8 @@ test("code and placeholders that only look like one are kept", () => {
   }
 });
 
-test("of a mysql command only the password goes", () => {
+test("of a mysql command only the password goes, and all of it", () => {
+  for (const password of [`"hun\\"ter2"`, `'hun'\\''ter2'`]) expect(redactSecrets(`mysql -uroot -p${password} billing`)).toBe("mysql -uroot [REDACTED:hard-coded credential] billing");
   expect(redactSecrets("docker exec -i db mysql -uroot -phunter2 billing < a.sql")).toBe("docker exec -i db mysql -uroot [REDACTED:hard-coded credential] billing < a.sql");
 });
 

@@ -34858,7 +34858,7 @@ async function hasConfig() {
 }
 var KNOWN = { capture: ["exclude"], summary: ["enabled", "model"], renamed: null, embedding: null, memory: null, repos: null };
 function isMisplacedExclusion(key, value) {
-  return typeof value === "object" || /^exc?l[^/]*$/i.test(key);
+  return typeof value === "object" || /^(?:capture[._ -]?)?e(?:xc|cx|x|c)(?:lu|ul|u|l)d[^/]*$/i.test(key);
 }
 function unknownNames(toml) {
   return Object.entries(toml).flatMap(([section, values]) => {
