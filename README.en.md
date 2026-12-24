@@ -74,7 +74,7 @@ code does now is in the code**: a conversation usually records the proposal, not
 | Claude Code or Codex CLI | Both at once is fine; they share the memory |
 | git | Tells which repository you are in, from its remote |
 
-Developed and used on macOS; the full test suite runs on Linux in CI; Windows is untested.
+Developed, used and tested on macOS; Linux should work but is not tested on every change; Windows is untested.
 
 ---
 
@@ -694,11 +694,12 @@ plugins/dev-memory/
 ```
 
 **Releasing**: bump the version in `plugin.json`, `.claude-plugin/plugin.json` and `package.json` together → `bun run
-build` (the MCP server embeds the version, so build after bumping) → `bun run check` and `bun run test` → commit.
+build` with Bun 1.3.4 (the MCP server embeds the version, so build after bumping; another Bun gives a completely
+different `dist/`) → `bun run check` and `bun run test` → commit.
 Without a new version number, users' `plugin update` will not pick up the change.
 
-CI (`.github/workflows/test.yml`) runs the type check and the full suite on every push, fails if `dist/` does not
-match the source, and makes sure everything starts without `node_modules`.
+CI (`.github/workflows/syntax.yml`) only checks the syntax and installs nothing. The type check, the tests and whether
+`dist/` matches the source are for you to run on your own machine before a commit.
 
 **Rules**:
 

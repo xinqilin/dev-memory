@@ -1,0 +1,33 @@
+name: syntax
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Only the syntax, with the Node this machine comes with: nothing is installed. The tests run before a commit.
+      # Not `node --check`, which passes a broken TypeScript file as soon as it has an import.
+      - run: |
+          git ls-files -z '*.ts' '*.js' '*.json' | xargs -0 node --no-warnings -e '
+            const { readFileSync } = require("node:fs");
+            const { stripTypeScriptTypes } = require("node:module");
+            const files = process.argv.slice(1);
+            for (const file of files) {
+              const text = readFileSync(file, "utf8");
+              try {
+                file.endsWith(".json") ? JSON.parse(text) : stripTypeScriptTypes(text);
+              } catch (error) {
+                console.log(`${file}: ${error.message}`);
+                process.exitCode = 1;
+              }
+            }
+            console.log(`${files.length} files read`);
+          '

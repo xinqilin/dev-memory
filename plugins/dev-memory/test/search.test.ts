@@ -158,7 +158,7 @@ test("a long body is trimmed around the match", () => {
   db.close();
 });
 
-// Midday UTC is the same calendar day in UTC (CI) and in Taipei (the author), so local days are stable.
+// Midday UTC is the same calendar day in UTC and in Taipei (the author), so local days are stable.
 function at(day: string, n: number, role: Turn["role"], text: string, session = "s1"): Turn {
   return { ...turn(n, text), id: `claude-code:${session}:${n}`, sessionId: session, role, ts: `${day}T12:00:00.000Z` };
 }

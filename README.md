@@ -60,7 +60,7 @@
 | Claude Code 或 Codex CLI | 兩個都裝也可以，會共用同一份記憶 |
 | git | 從 git remote 認出你在哪個 repo |
 
-主要在 macOS 上開發跟使用；Linux 上 CI 會跑完整測試；Windows 沒有測過。
+主要在 macOS 上開發、使用跟測試；Linux 應該能用，但不是每次改動都測；Windows 沒有測過。
 
 ---
 
@@ -607,10 +607,10 @@ plugins/dev-memory/
 └── test/
 ```
 
-**發版**：把 `plugin.json`、`.claude-plugin/plugin.json`、`package.json` 三個版本號一起改 → `bun run build`
-（MCP server 會帶版本號，所以要在改完版本之後）→ `bun run check`、`bun run test` → commit。版本號沒變，使用者的 `plugin update` 就拉不到新版。
+**發版**：把 `plugin.json`、`.claude-plugin/plugin.json`、`package.json` 三個版本號一起改 → 用 Bun 1.3.4 跑 `bun run build`
+（MCP server 會帶版本號，所以要在改完版本之後；換一版 Bun，`dist/` 會整份不一樣）→ `bun run check`、`bun run test` → commit。版本號沒變，使用者的 `plugin update` 就拉不到新版。
 
-CI（`.github/workflows/test.yml`）每次 push 都會跑型別檢查跟全部測試，檢查 `dist/` 有沒有跟上原始碼，再確認沒有 `node_modules` 也跑得起來。
+CI（`.github/workflows/syntax.yml`）只檢查語法，不安裝任何東西。型別檢查、測試、`dist/` 有沒有跟上原始碼，都要 commit 之前自己在電腦上跑。
 
 **幾條規則**：
 
