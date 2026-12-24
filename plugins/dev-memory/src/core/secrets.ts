@@ -17,8 +17,11 @@ const PLACEHOLDER_FORMS = [
 ];
 const PLACEHOLDER = String.raw`(?!\[REDACTED:|(?:${PLACEHOLDER_FORMS.join("|")})[,;)]*(?:[\s"'」』”]|$))`;
 
+// How a password is kept or a token signed: `SHA-256`, `AES-256-GCM`, `HMAC-SHA256`, `Argon2id`. Only as a whole word: `md5hunter2` is a password.
+const CIPHER = String.raw`(?:argon2(?:id|[id])|(?:pbkdf2-)?(?:hmac-?)?(?:sha|md|aes|rsa|bcrypt|scrypt|argon|pbkdf)-?\d{1,4}(?:-\d{1,4})?(?:-(?:gcm|cbc|ctr|ecb|ccm|xts|siv))?)(?:\(|[,;.)]*(?![!-~]))`;
+
 // What follows 密碼 in ordinary text: 「密碼改成 SHA256 加鹽」, 「密碼為 2026-10-01 到期」, 「重設密碼：/api/reset」.
-const NO_PASSWORD = String.raw`(?:sha|md|aes|rsa|bcrypt|scrypt|argon|pbkdf)-?\d{1,4}(?:-\d{1,4})?(?:\(|[,;.)]*(?![!-~]))|\d{4}[-/]\d{1,2}[-/]\d{1,2}\s*[一-鿿]|/[a-z][\w-]*/|https?://`;
+const NO_PASSWORD = String.raw`${CIPHER}|\d{4}[-/]\d{1,2}[-/]\d{1,2}\s*[一-鿿]|/[a-z][\w-]*/|https?://`;
 
 // The whole shape of a call or a column type: `readToken(file2)`, `varchar(255)`.
 const CALL = String.raw`[A-Za-z_][\w.]{0,80}\([^\s"']{0,200}\)`;
@@ -37,34 +40,39 @@ export const SECRET_PATTERNS: [RegExp, string][] = [
   [/aws_secret_access_key\s*[:=]\s*\S+/i, "AWS secret access key"],
   [/gh[pousr]_[A-Za-z0-9]{16,}/, "GitHub token"],
   [/github_pat_[A-Za-z0-9_]{20,}/, "GitHub fine-grained token"],
-  [/\bgl(?:pat|rt|dt|ptt|cbt)-[A-Za-z0-9_-]{20,}/, "GitLab token"],
+  [/\bgl(?:pat|rtr?|dt|ptt|cbt|oas|soat|ft|imt|agent|ffct|wt)-[A-Za-z0-9_-]{20,}/, "GitLab token"],
   [/\bnpm_[A-Za-z0-9]{36}/, "npm token"],
   [/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----/, "private key"],
-  [/xox[baprs]-[A-Za-z0-9-]{10,}|\bxapp-\d-[A-Za-z0-9-]{10,}/, "Slack token"],
+  [/xox[abeprs]-[A-Za-z0-9-]{10,}|\bxapp-\d-[A-Za-z0-9-]{10,}/, "Slack token"],
   [/\bhooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9/_-]{10,}/, "Slack webhook"],
   [/\bsk-[A-Za-z0-9_-]{20,}/, "AI API key"], // Anthropic and OpenAI
-  [/\b[rs]k_(live|test)_[A-Za-z0-9]{16,}/, "Stripe key"],
+  [/\b[rs]k_(live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/]{20,}={0,2}/, "Stripe key"],
+  [/\bhf_[A-Za-z0-9]{30,}/, "Hugging Face token"],
+  [/\bglsa_[A-Za-z0-9]{20,}(?:_[A-Fa-f0-9]{8})?/, "Grafana token"],
+  [/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/, "SendGrid key"],
   [/\bAIza[A-Za-z0-9_-]{35}/, "Google API key"],
   [/\b(?:GOCSPX-|ya29\.)[A-Za-z0-9_-]{20,}/, "Google credential"],
   [/\beyJ(?:(?!-eyJ)[A-Za-z0-9_-]){10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/, "JWT"],
   [/\b[Aa]uthorization["']?\s*[:=]\s*["']?[Bb]asic\s+(?=\S*[A-Z0-9=])[A-Za-z0-9+/]{8,}={0,2}/, "basic credentials"],
   [/\bBearer\s+(?=\S*\d)[A-Za-z0-9._~+/-]{16,}=*/i, "bearer token"],
   // Quoted: eight characters in one piece, or fewer or several words when there is a digit among them: `password: "string"` is a type.
-  // The quotes can be escaped, in a JSON body on a command line.
+  // The quotes can be escaped, in a JSON body on a command line. `:=` and `=>` count only here: without quotes, what follows them is code.
   [
-    new RegExp(`${NAME}(?:\\\\?["'])?\\s*[:=：]\\s*\\\\?(?<quote>["'])${PLACEHOLDER}(?:(?:(?!\\\\?\\k<quote>)\\S){8,}|(?=[^"'\\n]{0,80}\\d)(?:(?!\\\\?\\k<quote>)[^\\n]){6,80})\\\\?\\k<quote>`, "i"),
+    new RegExp(`${NAME}(?:\\\\?["'])?\\s*(?::=|=>|[:=：])\\s*\\\\?(?<quote>["'])${PLACEHOLDER}(?:(?:(?!\\\\?\\k<quote>)\\S){8,}|(?=[^"'\\n]{0,80}\\d)(?:(?!\\\\?\\k<quote>)[^\\n]){6,80})\\\\?\\k<quote>`, "i"),
     "hard-coded credential",
   ],
   [new RegExp(`--(?:password|passwd|pass|passphrase|token|secret|api-key)(?:=|\\s+)["']?${PLACEHOLDER}(?=${VALUE}{0,200}\\d)${VALUE}{6,}`, "i"), "hard-coded credential"],
   [new RegExp(`\\bcurl(?=\\s)[^\\n]{0,300}?\\s(?:-u|--user)[\\s=]\\s{0,3}["']?[^\\s:"']{1,80}:${PLACEHOLDER}${VALUE}{4,}`), "hard-coded credential"],
+  // `-p` with a space behind it asks for the password, and `-p3306:3306` is a port in a docker command.
+  [new RegExp(`\\bmysql(?:dump|admin|import)?(?=\\s)[^\\n|;&]{0,300}?\\s-p["']?${PLACEHOLDER}(?!\\$\\w|(?:[\\d.]{7,15}:)?\\d{1,5}:\\d{1,5}(?:/|\\s|$))${VALUE}{4,}`), "hard-coded credential"],
   // Without quotes, code looks the same (`token: string`, `token = next(a1)`), so the value has to hold a digit or be a placeholder's default, and
   // only the whole shape of a call or an index is let through: `Summer2024(prod)` and `hunter[x9` are passwords.
-  [new RegExp(`${NAME}\\*{0,2}\\s*[:=：]\\*{0,2}\\s*${PLACEHOLDER}(?![A-Za-z_][A-Za-z_.]{0,80}[([][^\\s"']{0,200}[)\\],][;,]?(?:\\s|$))(?=\\$\\{[\\w.-]{1,80}:|${VALUE}{0,200}\\d)${VALUE}{8,}`, "i"), "hard-coded credential"],
+  [new RegExp(`${NAME}\\*{0,2}\\s*[:=：]\\*{0,2}\\s*${PLACEHOLDER}(?!${CIPHER})(?![A-Za-z_][A-Za-z_.]{0,80}[([][^\\s"']{0,200}[)\\],][;,]?(?:\\s|$))(?=\\$\\{[\\w.-]{1,80}:|${VALUE}{0,200}\\d)${VALUE}{8,}`, "i"), "hard-coded credential"],
   // Here only what is typed in ASCII can be the value.
   [new RegExp(`(?:密碼|密码|金鑰|密鑰|密钥)\\*{0,2}\\s*(?:(?:(?:是|為|为|設為|設成|改為|改成)\\s*)?[:=：]\\*{0,2}|是|為|为|(?:設為|設成|改為|改成)(?=\\s*[「『“]?[!-~]{8}))\\s*[「『“]?${PLACEHOLDER}(?!${NO_PASSWORD})(?=[!-~]{0,200}\\d)[!-~]{6,}`, "i"), "hard-coded credential"],
   // 「token 是 …」, and 「密碼 …」 with nothing in between, unless it is about changing one (the `..` is the word itself; a
   // lookbehind in front of it is slow): only what has a letter and a digit.
-  [new RegExp(`${NAME}\\s*(?:是|為|为)\\s*[「『“"']?${PLACEHOLDER}(?!${NO_PASSWORD}|${CALL}|${TERM})(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{8,}`, "i"), "hard-coded credential"],
+  [new RegExp(`${NAME}\\s*(?:是|為|为)(?:\\s*[:：])?\\s*[「『“"']?${PLACEHOLDER}(?!${NO_PASSWORD}|${CALL}|${TERM}|:)(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{8,}`, "i"), "hard-coded credential"],
   [new RegExp(`(?:密碼|密码)(?<!(?:重設|忘記|重置|更新|[改設])..)\\s*[「『“]?${PLACEHOLDER}(?!${NO_PASSWORD}|${CALL}|${TERM}|[:=])(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{8,}`, "i"), "hard-coded credential"],
   [new RegExp(`(?:password|passwd|secret(?:(?:access)?key)?|token|api[_-]?key)>(?!\\[REDACTED:|(?:${PLACEHOLDER_FORMS.join("|")})<)[^<\\s]{6,4000}(?=</)`, "i"), "hard-coded credential"],
   [new RegExp(`(PASSWORD|PASSWD|PASSPHRASE|_PASS|SECRET|TOKEN|API_KEY)(?![A-Z])[A-Z0-9_]{0,30}=${PLACEHOLDER}[^\\s"']{6,}`), "hard-coded credential"],

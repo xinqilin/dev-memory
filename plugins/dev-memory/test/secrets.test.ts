@@ -75,6 +75,13 @@ test("the keys and passwords people paste most are masked", () => {
     `redis://:${"s3cret"}pw@host:6379`,
     `SECRET_KEY = "${"django"}insecurekey"`,
     `api_key_prod: '${"abcd"}efghijk'`,
+    `whsec_${"a1".repeat(16)}`,
+    `xoxe-1-${"a1".repeat(12)}`,
+    `hf_${"aB".repeat(17)}`,
+    `glsa_${"a1".repeat(16)}_${"0a1b2c3d"}`,
+    `SG.${"a1".repeat(11)}.${"b2".repeat(21)}b`,
+    `glrtr-${"a1".repeat(10)}`,
+    `gloas-${"a1".repeat(10)}`,
   ];
   for (const text of pasted) expect(redactSecrets(text)).toContain("[REDACTED:");
 });
@@ -128,6 +135,15 @@ test("a password written as the default of a placeholder is masked", () => {
     "API key: hunter20f3b9c1d2e4a5b6c7",
     "API key 是 hunter20f3b9c1d2",
     "token 是 hunter2hunter2，先用這個",
+    "token 是：hunter2hunter2",
+    "token 是:hunter2hunter2，先用這個",
+    "secret 為： 「hunter2hunter2」",
+    `password := "hunter22"`,
+    `'password' => 'hunter22'`,
+    `:secret=>"hunter2hunter"`,
+    "mysql -uroot -phunterhunter billing",
+    "mysqldump -h db.internal -u root -p'hunter2' billing > dump",
+    "docker exec -it db mysql -phunter2",
     "secret 是「hunter2hunter2」",
     "API 金鑰：hunter2hunter2",
     "密碼 hunter2024",
@@ -216,6 +232,17 @@ test("code and placeholders that only look like one are kept", () => {
     "BYPASS=integration, COMPASS=northwest",
     "curl -u demo https://example.com:8443/v1",
     "12 pass: 10 tests",
+    "密碼：AES-256-GCM 加密，密碼改成 Argon2id，密碼是 HMAC-SHA256 雜湊後才存",
+    "token：HMAC-SHA256 簽章",
+    "password: PBKDF2-HMAC-SHA256",
+    "token 是：HMAC-SHA256 簽的，token 是:RS256/ES256 都可以",
+    "token := sha256Hex(b64)",
+    "tokens.map((x) => x.token => base64url(x))",
+    "mysql -u root -p billing",
+    "mysql -uroot -p$MYSQL_ROOT_PASSWORD, or -p${MYSQL_ROOT_PASSWORD}",
+    "docker run --name mysql -p3306:3306 -d mysql:8",
+    "docker run --name mysql -p127.0.0.1:3306:3306 mysql:8",
+    "mysql --port 3306 --protocol=tcp",
   ]) {
     expect(redactSecrets(text)).toBe(text);
   }
@@ -227,7 +254,8 @@ test("a pasted dump is masked in no time", () => {
   redactSecrets("PASSWORD_".repeat(25_000));
   redactSecrets("token=a(".repeat(25_000));
   redactSecrets("-eyJabcdefghijk".repeat(8_000));
-  for (const word of ["密碼", "token", "api "]) redactSecrets(`${word}${" ".repeat(100_000)}`);
+  redactSecrets("mysql -u ".repeat(25_000));
+  for (const word of ["密碼", "token", "api ", "token 是", "token :", "mysql"]) redactSecrets(`${word}${" ".repeat(100_000)}`);
   redactSecrets("<password>".repeat(20_000));
   redactSecrets("密碼 ".repeat(40_000));
   expect(Date.now() - start).toBeLessThan(2000);
