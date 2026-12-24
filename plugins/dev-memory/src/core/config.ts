@@ -88,22 +88,24 @@ export async function ensureConfig(): Promise<{ path: string; created: boolean }
   return { path, created: true };
 }
 
-/** Every name the file can hold; null is a list of repos, by any owner/name. The last three are what 0.12 wrote; they are ignored. */
-const KNOWN: Record<string, string[] | null> = {
-  capture: ["exclude"],
-  summary: ["enabled", "model"],
-  renamed: null,
-  embedding: ["provider", "model", "endpoint"],
-  memory: ["repo", "branch"],
-  repos: null,
-};
+/** Every name the file can hold; null takes any. The last three are what 0.12 wrote; they are ignored. */
+const KNOWN: Record<string, string[] | null> = { capture: ["exclude"], summary: ["enabled", "model"], renamed: null, embedding: null, memory: null, repos: null };
+
+/**
+ * An exclusion where any name goes: [renamed] is the last section, so one added at the end of the file lands in it. Anything
+ * else there is let through: 0.12 itself wrote its `repo` and `branch` at the end too.
+ */
+function isMisplacedExclusion(key: string, value: unknown): boolean {
+  return typeof value === "object" || /^exc?l[^/]*$/i.test(key); // a list, or a table with one in it; `exlude` is one as well, `exlabs/app` is a repo
+}
 
 function unknownNames(toml: object): string[] {
   return Object.entries(toml).flatMap(([section, values]) => {
     if (!Object.hasOwn(KNOWN, section)) return [section];
     const keys = KNOWN[section];
-    // [renamed] is the last section, so an `exclude` added at the end of the file lands in it.
-    return Object.keys(values).filter((key) => (keys ? !keys.includes(key) : !key.includes("/"))).map((key) => `${section}.${key}`);
+    return Object.entries(values)
+      .filter(([key, value]) => (keys ? !keys.includes(key) : isMisplacedExclusion(key, value)))
+      .map(([key]) => `${section}.${key}`);
   });
 }
 
