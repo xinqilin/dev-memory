@@ -57,7 +57,14 @@ test("a name it does not know stops everything too: it may be a misspelled exclu
     await Bun.write(configPath(), `${text}\n`);
     await expect(loadConfig()).rejects.toThrow("不認得");
   }
-  await Bun.write(configPath(), '[memory]\nrepo = "x"\n[repos]\n"acme/a" = "/w"\n[embedding]\nprovider = "none"\n[capture]\nexclude = ["/w"]\n'); // as 0.12 wrote it
+  // At the end of the file is where [renamed] is, and the sections 0.12 wrote are still in older files.
+  for (const section of ["renamed", "embedding", "memory", "repos"]) {
+    for (const line of ['exclude = ["/w"]', 'exclude = "/w"', 'capture.exclude = ["/w"]', 'Excludes = ["/w"]']) {
+      await Bun.write(configPath(), `[capture]\nexclude = []\n[${section}]\n${line}\n`);
+      await expect(loadConfig()).rejects.toThrow(`${section}.`);
+    }
+  }
+  await Bun.write(configPath(), '[memory]\nrepo = "x"\nbranch = "main"\n[repos]\n"acme/a" = "/w"\n[embedding]\nprovider = "none"\nmodel = ""\nendpoint = "http://127.0.0.1:11434"\n[capture]\nexclude = ["/w"]\n'); // as 0.12 wrote it
   expect((await loadConfig()).capture.exclude).toEqual(["/w"]);
 });
 

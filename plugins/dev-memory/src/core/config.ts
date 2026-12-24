@@ -88,14 +88,22 @@ export async function ensureConfig(): Promise<{ path: string; created: boolean }
   return { path, created: true };
 }
 
-/** Every name the file can hold. The last three are what 0.12 wrote; they are ignored. */
-const KNOWN: Record<string, string[] | null> = { capture: ["exclude"], summary: ["enabled", "model"], renamed: null, embedding: null, memory: null, repos: null };
+/** Every name the file can hold; null is a list of repos, by any owner/name. The last three are what 0.12 wrote; they are ignored. */
+const KNOWN: Record<string, string[] | null> = {
+  capture: ["exclude"],
+  summary: ["enabled", "model"],
+  renamed: null,
+  embedding: ["provider", "model", "endpoint"],
+  memory: ["repo", "branch"],
+  repos: null,
+};
 
 function unknownNames(toml: object): string[] {
   return Object.entries(toml).flatMap(([section, values]) => {
     if (!Object.hasOwn(KNOWN, section)) return [section];
     const keys = KNOWN[section];
-    return keys ? Object.keys(values).filter((key) => !keys.includes(key)).map((key) => `${section}.${key}`) : [];
+    // [renamed] is the last section, so an `exclude` added at the end of the file lands in it.
+    return Object.keys(values).filter((key) => (keys ? !keys.includes(key) : !key.includes("/"))).map((key) => `${section}.${key}`);
   });
 }
 
