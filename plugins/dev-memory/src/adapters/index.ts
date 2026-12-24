@@ -10,6 +10,8 @@ export interface Chunk {
   startLineNo: number;
   /** Reads what the file holds before them. */
   before: () => Promise<string>;
+  /** Instead of asking git, which opens the directory: for one in ~/Documents macOS asks the user first. */
+  resolveRepoId?: (cwd: string) => string | null;
 }
 
 export interface Adapter {
@@ -32,7 +34,7 @@ export const ADAPTERS: Record<Host, Adapter> = {
     name: "Claude Code",
     root: claudeTranscripts,
     files: "*/*.jsonl",
-    turns: async ({ text, startLineNo }) => parseClaudeTranscript(text, { startLineNo }),
+    turns: async ({ text, startLineNo, resolveRepoId }) => parseClaudeTranscript(text, { startLineNo, resolveRepoId }),
     dir: (entry) => entry.cwd,
     drift: 0,
     runsHook: () => !process.env.PLUGIN_ROOT,
@@ -41,7 +43,7 @@ export const ADAPTERS: Record<Host, Adapter> = {
     name: "Codex",
     root: codexTranscripts,
     files: "*/*/*/rollout-*.jsonl",
-    turns: async ({ text, startLineNo, path, before }) => codexTurns(text, { startLineNo, path, before: await before() }),
+    turns: async ({ text, startLineNo, path, before, resolveRepoId }) => codexTurns(text, { startLineNo, path, before: await before(), resolveRepoId }),
     dir: (entry) => entry.payload?.cwd,
     drift: 1000,
     runsHook: () => Boolean(process.env.PLUGIN_ROOT), // it sets CLAUDE_PLUGIN_ROOT too

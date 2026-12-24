@@ -256,7 +256,7 @@ export async function unreadable(): Promise<Host[]> {
     for (const { path } of paths.sort((a, b) => b.at - a.at).slice(0, NEWEST)) {
       const text = await Bun.file(path).text().catch(() => null);
       if (text === null) continue;
-      if ((await ADAPTERS[host].turns({ path, text, startLineNo: 1, before: async () => "" })).length > 0) {
+      if ((await ADAPTERS[host].turns({ path, text, startLineNo: 1, before: async () => "", resolveRepoId: () => null })).length > 0) {
         empty = 0;
         break;
       }

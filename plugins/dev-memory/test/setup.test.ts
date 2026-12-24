@@ -1,9 +1,10 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import * as childProcess from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG, SetupError, configPath, ensureConfig, loadConfig, setConfigValues } from "../src/core/config";
-import { storeTurns } from "../src/core/archive";
+import { storeTurns, unreadable } from "../src/core/archive";
 import { openDb } from "../src/core/db";
 import { hookLogPath, logHookError } from "../src/core/hook-log";
 import { formatSetup, runSetup } from "../src/core/setup";
@@ -275,6 +276,31 @@ test("transcripts in a form it cannot read are reported, since nothing else woul
     process.env.DEV_MEMORY_CODEX_ROOT = DEV_MEMORY_CODEX_ROOT ?? "";
     if (DEV_MEMORY_CLAUDE_ROOT === undefined) delete process.env.DEV_MEMORY_CLAUDE_ROOT;
     if (DEV_MEMORY_CODEX_ROOT === undefined) delete process.env.DEV_MEMORY_CODEX_ROOT;
+  }
+});
+
+test("looking at the form of transcripts asks git nothing about their directories: for one in ~/Documents macOS asks, and waits for the answer", async () => {
+  const dir = home();
+  const { DEV_MEMORY_CLAUDE_ROOT, DEV_MEMORY_CODEX_ROOT } = process.env;
+  process.env.DEV_MEMORY_CLAUDE_ROOT = join(dir, "claude");
+  process.env.DEV_MEMORY_CODEX_ROOT = join(dir, "codex");
+  const lines = [
+    { type: "session_meta", payload: { id: "c", cwd: "/nowhere/start" } },
+    { type: "turn_context", payload: { cwd: "/nowhere/Documents/codex" } },
+    { type: "event_msg", payload: { type: "user_message", message: "認得的" } },
+  ];
+  await Bun.write(join(dir, "claude", "slug", "1.jsonl"), `${JSON.stringify({ type: "user", sessionId: "s", cwd: "/nowhere/Documents/chat", message: { content: "認得的" } })}\n`);
+  await Bun.write(join(dir, "codex", "2026", "12", "24", "rollout-2026-c.jsonl"), lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  const git = spyOn(childProcess, "spawnSync");
+  try {
+    expect(await unreadable()).toEqual([]);
+    expect(git.mock.calls.map((call) => String(call[1])).filter((args) => args.includes("/nowhere"))).toEqual([]);
+  } finally {
+    git.mockRestore();
+    if (DEV_MEMORY_CLAUDE_ROOT === undefined) delete process.env.DEV_MEMORY_CLAUDE_ROOT;
+    else process.env.DEV_MEMORY_CLAUDE_ROOT = DEV_MEMORY_CLAUDE_ROOT;
+    if (DEV_MEMORY_CODEX_ROOT === undefined) delete process.env.DEV_MEMORY_CODEX_ROOT;
+    else process.env.DEV_MEMORY_CODEX_ROOT = DEV_MEMORY_CODEX_ROOT;
   }
 });
 

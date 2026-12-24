@@ -136,10 +136,10 @@ function copiedTimes(content: string, path: string, seen = [path]): Map<number, 
 }
 
 /** The turns in `chunk`, which starts at `startLineNo` of the file at `path`; `before` is what the file holds up to there. */
-export function codexTurns(chunk: string, { startLineNo, path, before }: { startLineNo: number; path: string; before: string }): Turn[] {
+export function codexTurns(chunk: string, { startLineNo, path, before, resolveRepoId }: { startLineNo: number; path: string; before: string; resolveRepoId?: (cwd: string) => string | null }): Turn[] {
   // Which session it is and where it has moved to is said on lines of its own, and the last one counts.
   const where = before.split("\n").filter((line) => line.includes('"session_meta"') || line.includes('"turn_context"'));
-  const parsed = parseCodexRollout(chunk, { startLineNo, context: parseCodexRollout(where.join("\n")).context });
+  const parsed = parseCodexRollout(chunk, { startLineNo, resolveRepoId, context: parseCodexRollout(where.join("\n"), { resolveRepoId }).context });
   const times = parsed.turns.length > 0 ? copiedTimes(before + chunk, path) : new Map<number, string>();
   const turns = parsed.turns.map((turn) => (times.has(turn.lineNo) ? { ...turn, ts: times.get(turn.lineNo)!, copiedAt: turn.ts } : turn));
 
