@@ -384,7 +384,8 @@ model = "sonnet"           # or haiku, opus, or a full model name
 > [!WARNING]
 > **When something is wrong with the file, collecting and searching stop**, so that what you excluded does not slip in.
 > That means: it cannot be read, a comma is missing, a path is not a full one, or it has a name nobody knows, which may be
-> a typo. The agent says what is wrong at session start, and what was missed is collected once it is fixed.
+> a typo, or an `exclude` under another section. The agent says what is wrong at session start, and what was missed is
+> collected once it is fixed.
 
 ### Automatic summaries
 
@@ -482,9 +483,9 @@ It comes from the transcripts both tools keep themselves: `~/.claude/projects/` 
 A token or connection string you pasted is collected along with the conversation, so conversations and cards are **masked
 before they are stored**, as `[REDACTED:<kind>]`.
 
-- **Keys of services**: AWS, GitHub, GitLab, Slack, npm, Stripe, Google, Anthropic, OpenAI
+- **Keys of services**: AWS, GitHub, GitLab, Slack, npm, Stripe, Google, Anthropic, OpenAI, Hugging Face, Grafana, SendGrid
 - **Common formats**: `Bearer` tokens, JWTs, private keys, credentials in URLs
-- **Settings and phrases**: `password: ...`, `DB_PASSWORD=...`, and the way people say it in Chinese (密碼是 …). A value
+- **Settings and phrases**: `password: ...`, `DB_PASSWORD=...`, `mysql -p...`, and the way people say it in Chinese (密碼是 …). A value
   without quotes is only recognised with a digit in it, except after a name in capitals such as `DB_PASSWORD=`
 
 It errs on the side of masking too much, and it cannot mask a format it does not know. What was stored before a rule existed
@@ -702,7 +703,7 @@ Run `dm setup` first: for anything missing, it tells you how to fix it.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `dm` not found | No session has started yet, or `~/.dev-memory/bin` is not on PATH | Start Claude Code or Codex once, then type the full path `~/.dev-memory/bin/dm`, or add it to PATH as in [step 1](#1-set-it-up-once) |
-| macOS asks whether the terminal may access Documents or a similar folder, and `dm` just waits | You have `[capture] exclude` set and once had a conversation in that folder, so it checks whether that leads into an excluded directory; it is waiting for your answer | Either answer is fine. If you refuse, it goes by the name of the path alone |
+| macOS asks whether the terminal may access Documents or a similar folder, and `dm` just waits | You had a conversation in that folder. To collect a new one it asks git which repository that is, and with `[capture] exclude` set it also checks whether the folder leads into an excluded directory; it is waiting for your answer | Either answer is fine. If you refuse, those conversations have no repository, and exclusions go by the name of the path alone |
 | `plugin update` says it is up to date when it is not | It only looks at what was fetched last | Run `claude plugin marketplace update dev-memory` first, then update again |
 
 ---
@@ -778,7 +779,7 @@ cd dev-memory/plugins/dev-memory
 bun install
 bun run check    # the type check
 bun run test
-bun run build    # bundles dist/ again, which every change to src/ needs
+bun run build    # bundles dist/ again, which every change to src/ or the packages needs
 ```
 
 > [!WARNING]
@@ -814,7 +815,8 @@ plugins/dev-memory/
 │   ├── adapters/                   # both tools' transcripts → one format
 │   └── core/                       # database, tokenizer, search, summaries, masking…
 ├── eval/queries.example.yaml       # an example evaluation set
-├── dist/                           # bundled MCP server; committed
+├── scripts/licenses.ts             # part of the build: writes the licenses of the bundled packages into dist/
+├── dist/                           # bundled MCP server and those licenses; committed
 └── test/
 ```
 
@@ -858,4 +860,5 @@ CI (`.github/workflows/syntax.yml`) only checks the syntax and installs nothing.
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). The packages bundled into `dist/` have their own, listed in
+[THIRD_PARTY_LICENSES.txt](plugins/dev-memory/dist/THIRD_PARTY_LICENSES.txt).
