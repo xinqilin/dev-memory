@@ -512,6 +512,7 @@ codex plugin remove dev-memory@dev-memory && codex plugin marketplace remove dev
 | 搜尋結果有 `<bash-input>`、`# AGENTS.md instructions` 開頭的「使用者」發言 | `!` 指令跟輸出，或 Codex 自己加的內容，舊版會收進來 | `dm forget --commands` 先看會刪什麼，確定再加 `--yes` |
 | `setup` 的「機密遮罩」沒過 | 有內容是在現在這些遮罩規則之前存的 | `dm redact` 會列出哪幾筆、前後的字（機密已遮掉），確定不是誤遮再加 `--yes` |
 | `setup` 的「repo 名稱」沒過 | 同一個目錄先後出現兩個 repo 名稱，通常是 repo 改名或換了 owner | 是改名的話，把 `dm setup` 印的那一行加進設定檔的 `[renamed]` |
+| macOS 問要不要讓終端機取用「文件」等檔案夾，`dm` 停著不動 | 你有設 `[capture] exclude`，又在那個檔案夾裡開過對話，要查它是不是連到排除的目錄；它在等你回答 | 允許或不允許都可以。不允許的話，只照路徑的名字判斷 |
 
 ---
 

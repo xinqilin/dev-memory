@@ -41,9 +41,13 @@ const realDirs = new Map<string, string>();
 function realDir(dir: string): string {
   let real = realDirs.get(dir);
   if (real === undefined) {
-    // One that has been deleted is still in old transcripts: what is left of its path can lead through the link.
-    const parent = dirname(dir);
-    real = existsSync(dir) ? realpathSync(dir) : parent === dir ? dir : join(realDir(parent), basename(dir));
+    try {
+      real = realpathSync(dir);
+    } catch {
+      // Deleted, but still in old transcripts, or not ours to open: what is left of its path can lead through the link.
+      const parent = dirname(dir);
+      real = parent === dir ? dir : join(realDir(parent), basename(dir));
+    }
     realDirs.set(dir, real);
   }
   return real;
@@ -65,7 +69,10 @@ export function isUnder(cwd: string, dirs: string[]): boolean {
 
 /** A session run under an excluded directory, a built-in one or one in config.toml [capture], is skipped, never stored. */
 export function isExcluded(cwd: string | null, exclude: string[]): boolean {
-  return cwd !== null && isUnder(cwd, [...BUILTIN_EXCLUDE, ...exclude]);
+  if (cwd === null) return false;
+  if (BUILTIN_EXCLUDE.flatMap(bothNames).some((dir) => cwd === dir || cwd.startsWith(`${dir}/`))) return true;
+  // Only now is `cwd` looked up on disk: for one in ~/Documents macOS asks the user, and everything waits for the answer.
+  return exclude.length > 0 && isUnder(cwd, exclude);
 }
 
 /** The same moment, give or take what the two lines of one message can differ in its tool's transcript. */

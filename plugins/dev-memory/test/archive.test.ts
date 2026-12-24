@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -513,4 +514,27 @@ test("a conversation started through a link into an excluded directory is left o
   expect(isExcluded(join(real, "other"), [join(real, "customer")])).toBe(false);
   expect(isExcluded("", [process.cwd()])).toBe(false);
   db.close();
+});
+
+test("with nothing excluded by the user, no directory is looked up on disk: for one in ~/Documents macOS asks, and waits for the answer", () => {
+  const looks = [spyOn(fs, "existsSync"), spyOn(fs, "realpathSync")];
+  try {
+    expect(isExcluded("/nowhere/Documents/chat", [])).toBe(false);
+    expect(looks.flatMap((look) => look.mock.calls.map(([path]) => String(path))).filter((path) => path.startsWith("/nowhere"))).toEqual([]);
+  } finally {
+    for (const look of looks) look.mockRestore();
+  }
+});
+
+test("a directory that may not be opened goes by its name", () => {
+  const { dir } = workspace();
+  const closed = join(realpathSync(dir), "closed");
+  mkdirSync(closed);
+  chmodSync(closed, 0o000);
+  try {
+    expect(isExcluded(closed, [join(dir, "other")])).toBe(false);
+    expect(isExcluded(closed, [dir])).toBe(true);
+  } finally {
+    chmodSync(closed, 0o700);
+  }
 });

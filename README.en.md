@@ -587,6 +587,7 @@ you are sure you no longer want it, delete these yourself:
 | "User" turns in the hits that start with `<bash-input>` or `# AGENTS.md instructions` | `!` commands and their output, or what Codex adds itself, collected by an older version | `dm forget --commands` to see what would go, then again with `--yes` |
 | `setup` fails the 機密遮罩 (masking) check | Something was stored before today's masking rules | `dm redact` lists which entries, with the words around each secret (the secret itself masked); add `--yes` once none is a false hit |
 | `setup` fails the repo 名稱 (repo name) check | One directory has turned up under two repo names, usually after a rename or a move to another owner | If it was a rename, add the line `dm setup` prints under `[renamed]` in the config |
+| macOS asks whether the terminal may access Documents or a similar folder, and `dm` just waits | You have `[capture] exclude` set and once had a conversation in that folder, so it checks whether that leads into an excluded directory; it is waiting for your answer | Either answer is fine. If you refuse, it goes by the name of the path alone |
 
 ---
 
