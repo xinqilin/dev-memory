@@ -34822,7 +34822,7 @@ class StdioServerTransport {
   }
 }
 // package.json
-var version2 = "1.0.0";
+var version2 = "1.0.1";
 
 // src/core/config.ts
 import { chmodSync, lstatSync, mkdirSync, statSync } from "fs";
