@@ -34822,7 +34822,7 @@ class StdioServerTransport {
   }
 }
 // package.json
-var version2 = "1.0.1";
+var version2 = "1.0.2";
 
 // src/core/config.ts
 import { chmodSync, lstatSync, mkdirSync, statSync } from "fs";
@@ -34856,13 +34856,20 @@ async function hasConfig() {
     throw new SetupError(`${configPath()} \u4E0D\u662F\u6A94\u6848\uFF0C\u6216\u662F\u9023\u5230\u4E0D\u5B58\u5728\u7684\u5730\u65B9\u3002${STOPPED}`);
   return false;
 }
-var KNOWN = { capture: ["exclude"], summary: ["enabled", "model"], renamed: null, embedding: null, memory: null, repos: null };
+var KNOWN = {
+  capture: ["exclude"],
+  summary: ["enabled", "model"],
+  renamed: null,
+  embedding: ["provider", "model", "endpoint"],
+  memory: ["repo", "branch"],
+  repos: null
+};
 function unknownNames(toml) {
   return Object.entries(toml).flatMap(([section, values]) => {
     if (!Object.hasOwn(KNOWN, section))
       return [section];
     const keys = KNOWN[section];
-    return keys ? Object.keys(values).filter((key) => !keys.includes(key)).map((key) => `${section}.${key}`) : [];
+    return Object.keys(values).filter((key) => keys ? !keys.includes(key) : !key.includes("/")).map((key) => `${section}.${key}`);
   });
 }
 function writtenExclusions(text) {

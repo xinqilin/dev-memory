@@ -7,7 +7,7 @@
     },
     "plugins/dev-memory": {
       "name": "dev-memory",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
         "zod": "4.6.7",
