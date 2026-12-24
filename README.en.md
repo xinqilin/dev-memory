@@ -486,7 +486,7 @@ before they are stored**, as `[REDACTED:<kind>]`.
 - **Keys of services**: AWS, GitHub, GitLab, Slack, npm, Stripe, Google, Anthropic, OpenAI, Hugging Face, Grafana, SendGrid
 - **Common formats**: `Bearer` tokens, JWTs, private keys, credentials in URLs
 - **Settings and phrases**: `password: ...`, `DB_PASSWORD=...`, `mysql -p...`, and the way people say it in Chinese (密碼是 …). A value
-  without quotes is only recognised with a digit in it, except after a name in capitals such as `DB_PASSWORD=`
+  without quotes is only recognised with a digit in it, except after `mysql -p` and a name in capitals such as `DB_PASSWORD=`
 
 It errs on the side of masking too much, and it cannot mask a format it does not know. What was stored before a rule existed
 is flagged by `dm setup`; `dm redact` masks it.
@@ -703,7 +703,7 @@ Run `dm setup` first: for anything missing, it tells you how to fix it.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `dm` not found | No session has started yet, or `~/.dev-memory/bin` is not on PATH | Start Claude Code or Codex once, then type the full path `~/.dev-memory/bin/dm`, or add it to PATH as in [step 1](#1-set-it-up-once) |
-| macOS asks whether the terminal may access Documents or a similar folder, and `dm` just waits | You had a conversation in that folder. To collect a new one it asks git which repository that is, and with `[capture] exclude` set it also checks whether the folder leads into an excluded directory; it is waiting for your answer | Either answer is fine. If you refuse, those conversations have no repository, and exclusions go by the name of the path alone |
+| macOS asks whether the terminal may access Documents or a similar folder, and `dm` just waits | You had a conversation in that folder. To collect a new one it asks git which repository that is, and with `[capture] exclude` set it also checks whether the folder leads into an excluded directory; it is waiting for your answer | Either answer is fine. If you refuse, those of Claude Code have no repository, and exclusions go by the name of the path alone |
 | `plugin update` says it is up to date when it is not | It only looks at what was fetched last | Run `claude plugin marketplace update dev-memory` first, then update again |
 
 ---

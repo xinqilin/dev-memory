@@ -447,7 +447,7 @@ model = "sonnet"           # 也可以填 haiku、opus，或完整的模型名�
 
 - **服務的 key**：AWS、GitHub、GitLab、Slack、npm、Stripe、Google、Anthropic、OpenAI、Hugging Face、Grafana、SendGrid
 - **通用格式**：`Bearer` token、JWT、私鑰、URL 裡的帳密
-- **設定跟講法**：`password: ...`、`DB_PASSWORD=...`、「密碼是 …」「token 是 …」、`mysql -p…`。沒加引號的值要有數字才認得出來（`DB_PASSWORD=...` 這種全大寫的不用）
+- **設定跟講法**：`password: ...`、`DB_PASSWORD=...`、「密碼是 …」「token 是 …」、`mysql -p…`。沒加引號的值要有數字才認得出來（`mysql -p…` 跟 `DB_PASSWORD=...` 這種全大寫的不用）
 
 會有誤遮，寧可多遮；認不得的格式遮不到。規則變多之前就存進來的，`dm setup` 會提醒，用 `dm redact` 補遮。
 
@@ -643,7 +643,7 @@ codex plugin marketplace upgrade dev-memory && codex plugin add dev-memory@dev-m
 | 症狀 | 原因 | 怎麼辦 |
 |---|---|---|
 | 找不到 `dm` | 還沒開過 session，或 `~/.dev-memory/bin` 不在 PATH | 開一次 Claude Code／Codex，然後打完整路徑 `~/.dev-memory/bin/dm`，或照[快速上手](#1-設定一次)加進 PATH |
-| macOS 問要不要讓終端機取用「文件」等檔案夾，`dm` 停著不動 | 你在那個檔案夾裡開過對話。收新的對話要用 git 查它是哪個 repo；有設 `[capture] exclude` 的話，還要查它是不是連到排除的目錄。它在等你回答 | 允許或不允許都可以。不允許的話，那些對話不會記是哪個 repo，排除只照路徑的名字判斷 |
+| macOS 問要不要讓終端機取用「文件」等檔案夾，`dm` 停著不動 | 你在那個檔案夾裡開過對話。收新的對話要用 git 查它是哪個 repo；有設 `[capture] exclude` 的話，還要查它是不是連到排除的目錄。它在等你回答 | 允許或不允許都可以。不允許的話，Claude Code 的那些對話不會記是哪個 repo，排除只照路徑的名字判斷 |
 | `plugin update` 說已經是最新版，其實有新版 | 它只看上次抓下來的版本 | 先跑 `claude plugin marketplace update dev-memory`，再更新一次 |
 
 ---
