@@ -17,11 +17,12 @@ const PLACEHOLDER_FORMS = [
 ];
 const PLACEHOLDER = String.raw`(?!\[REDACTED:|(?:${PLACEHOLDER_FORMS.join("|")})[,;)]*(?:[\s"'」』”]|$))`;
 
-// How a password is kept or a token signed: `SHA-256`, `AES-256-GCM`, `HMAC-SHA256`, `Argon2id`. Only as a whole word: `md5hunter2` is a password.
-const CIPHER = String.raw`(?:argon2(?:id|[id])|(?:pbkdf2-)?(?:hmac-?)?(?:sha|md|aes|rsa|bcrypt|scrypt|argon|pbkdf)-?\d{1,4}(?:-\d{1,4})?(?:-(?:gcm|cbc|ctr|ecb|ccm|xts|siv))?)(?:\(|[,;.)]*(?![!-~]))`;
+// How a password is kept or a token signed: `AES-256-GCM`, `HMAC-SHA256`, `Argon2id`. Nothing but the whole name, in a size there is:
+// `aes-2024` and `md5(hunter2)` can be, or have, the password.
+const CIPHER = String.raw`(?:argon2(?:id|[id])|(?:pbkdf2-)?(?:hmac-?)?sha-?(?:[123]|224|256|384|512|3-(?:224|256|384|512))|aes-?(?:128|192|256)(?:-(?:gcm|cbc|ctr|ecb|ccm|xts|siv))?)[,;.)]*(?![!-~])`;
 
 // What follows 密碼 in ordinary text: 「密碼改成 SHA256 加鹽」, 「密碼為 2026-10-01 到期」, 「重設密碼：/api/reset」.
-const NO_PASSWORD = String.raw`${CIPHER}|\d{4}[-/]\d{1,2}[-/]\d{1,2}\s*[一-鿿]|/[a-z][\w-]*/|https?://`;
+const NO_PASSWORD = String.raw`${CIPHER}|(?:sha|md|aes|rsa|bcrypt|scrypt|argon|pbkdf)-?\d{1,4}(?:-\d{1,4})?(?:\(|[,;.)]*(?![!-~]))|\d{4}[-/]\d{1,2}[-/]\d{1,2}\s*[一-鿿]|/[a-z][\w-]*/|https?://`;
 
 // The whole shape of a call or a column type: `readToken(file2)`, `varchar(255)`.
 const CALL = String.raw`[A-Za-z_][\w.]{0,80}\([^\s"']{0,200}\)`;
@@ -34,6 +35,14 @@ const TERM = String.raw`(?:${ALGORITHM}(?:/${ALGORITHM})?|(?=[a-z_./-]{0,100}(?:
 
 // One character of a value without quotes. In Chinese the next words follow without a space, so they end it: `token：不存資料庫，比對前8碼`.
 const VALUE = String.raw`[^\s"'\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]`;
+
+// The `-p` of a MySQL command, where the password follows without a space. Only behind the name of one and an option of its own, on that
+// line or one it goes on to: `ssh -p2222` and `javac -parameters` turn up next to the word mysql too. Not a variable, a port of docker's or `-p...`.
+// What follows is looked at first: looking back is slow.
+const VARIABLE = String.raw`\$(?:\w+|\{\w+\})`;
+const NOT_TYPED = String.raw`(?!"?${VARIABLE}"?[,;)]*(?![!-_a-~])|(?:(?:[\d.]{7,15}:)?\d{1,5}|${VARIABLE}):\d{1,5}(?![\w-])|["']?\.{3})`;
+const TYPED = String.raw`(?:'[^'\n]{1,80}'|"[^"\n]{1,80}"|["']?[!#-&(-~]{4,})`;
+const MYSQL = String.raw`(?<=\b(?:mysql|mariadb)[a-z-]{0,12}(?=\s+(?:\\\r?\n\s*)?-)(?:[^\n|;&\u3000-\u303f\uff00-\uffef]|\\\r?\n){0,300}\s-p)`;
 
 export const SECRET_PATTERNS: [RegExp, string][] = [
   [/A[KS]IA[0-9A-Z]{16}/, "AWS access key id"],
@@ -49,7 +58,7 @@ export const SECRET_PATTERNS: [RegExp, string][] = [
   [/\b[rs]k_(live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9+/]{20,}={0,2}/, "Stripe key"],
   [/\bhf_[A-Za-z0-9]{30,}/, "Hugging Face token"],
   [/\bglsa_[A-Za-z0-9]{20,}(?:_[A-Fa-f0-9]{8})?/, "Grafana token"],
-  [/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/, "SendGrid key"],
+  [/\bSG\.[A-Za-z0-9_-]{20,24}\.[A-Za-z0-9_-]{40,}/, "SendGrid key"],
   [/\bAIza[A-Za-z0-9_-]{35}/, "Google API key"],
   [/\b(?:GOCSPX-|ya29\.)[A-Za-z0-9_-]{20,}/, "Google credential"],
   [/\beyJ(?:(?!-eyJ)[A-Za-z0-9_-]){10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/, "JWT"],
@@ -63,8 +72,6 @@ export const SECRET_PATTERNS: [RegExp, string][] = [
   ],
   [new RegExp(`--(?:password|passwd|pass|passphrase|token|secret|api-key)(?:=|\\s+)["']?${PLACEHOLDER}(?=${VALUE}{0,200}\\d)${VALUE}{6,}`, "i"), "hard-coded credential"],
   [new RegExp(`\\bcurl(?=\\s)[^\\n]{0,300}?\\s(?:-u|--user)[\\s=]\\s{0,3}["']?[^\\s:"']{1,80}:${PLACEHOLDER}${VALUE}{4,}`), "hard-coded credential"],
-  // `-p` with a space behind it asks for the password, and `-p3306:3306` is a port in a docker command.
-  [new RegExp(`\\bmysql(?:dump|admin|import)?(?=\\s)[^\\n|;&]{0,300}?\\s-p["']?${PLACEHOLDER}(?!\\$\\w|(?:[\\d.]{7,15}:)?\\d{1,5}:\\d{1,5}(?:/|\\s|$))${VALUE}{4,}`), "hard-coded credential"],
   // Without quotes, code looks the same (`token: string`, `token = next(a1)`), so the value has to hold a digit or be a placeholder's default, and
   // only the whole shape of a call or an index is let through: `Summer2024(prod)` and `hunter[x9` are passwords.
   [new RegExp(`${NAME}\\*{0,2}\\s*[:=：]\\*{0,2}\\s*${PLACEHOLDER}(?!${CIPHER})(?![A-Za-z_][A-Za-z_.]{0,80}[([][^\\s"']{0,200}[)\\],][;,]?(?:\\s|$))(?=\\$\\{[\\w.-]{1,80}:|${VALUE}{0,200}\\d)${VALUE}{8,}`, "i"), "hard-coded credential"],
@@ -76,6 +83,8 @@ export const SECRET_PATTERNS: [RegExp, string][] = [
   [new RegExp(`(?:密碼|密码)(?<!(?:重設|忘記|重置|更新|[改設])..)\\s*[「『“]?${PLACEHOLDER}(?!${NO_PASSWORD}|${CALL}|${TERM}|[:=])(?=[!-~]{0,200}\\d)(?=[!-~]{0,200}[a-z])[!-~]{8,}`, "i"), "hard-coded credential"],
   [new RegExp(`(?:password|passwd|secret(?:(?:access)?key)?|token|api[_-]?key)>(?!\\[REDACTED:|(?:${PLACEHOLDER_FORMS.join("|")})<)[^<\\s]{6,4000}(?=</)`, "i"), "hard-coded credential"],
   [new RegExp(`(PASSWORD|PASSWD|PASSPHRASE|_PASS|SECRET|TOKEN|API_KEY)(?![A-Z])[A-Z0-9_]{0,30}=${PLACEHOLDER}[^\\s"']{6,}`), "hard-coded credential"],
+  // After the rules that go by a name: of `-password: hunter2` this one would take the name and leave the value.
+  [new RegExp(`-p(?<=\\s-p)${NOT_TYPED}(?=(?:["']|(?!["']))${PLACEHOLDER})(?=${TYPED})${MYSQL}${TYPED}`), "hard-coded credential"],
   // To the last @ before anything that ends a URL in text, else to the first one. Not a port with more text behind it:
   // `http://localhost:8080，問 a@example.com`. The scheme is bounded: a pasted hex dump took a minute.
   [/[a-zA-Z][a-zA-Z0-9+.-]{0,30}:\/\/[^/\s:@]*:(?!\d{1,5}["'<>\u0080-\uffff])(?:[^/\s"'<>\u0080-\uffff]+|[^/\s:@]+)@/, "credentials inside a URL"],

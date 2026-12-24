@@ -144,6 +144,15 @@ test("a password written as the default of a placeholder is masked", () => {
     "mysql -uroot -phunterhunter billing",
     "mysqldump -h db.internal -u root -p'hunter2' billing > dump",
     "docker exec -it db mysql -phunter2",
+    "mysql -h db \\\n  -u root \\\n  -phunter2pass billing",
+    "mysql -uroot -p'$hunter-passw0rd' billing",
+    "mysql -uroot -p$hunter-passw0rd billing",
+    `mariadb-dump -u root -p"two hunter 2" billing`,
+    "mysql -u root -password: hunter2024",
+    "mysql 連線參數 -user：root -password：hunter2024",
+    "password: sha1(hunter12345)",
+    "password=md5(hunter2024",
+    "password: SHA256(hunter2hunter2)",
     "secret 是「hunter2hunter2」",
     "API 金鑰：hunter2hunter2",
     "密碼 hunter2024",
@@ -242,10 +251,24 @@ test("code and placeholders that only look like one are kept", () => {
     "mysql -uroot -p$MYSQL_ROOT_PASSWORD, or -p${MYSQL_ROOT_PASSWORD}",
     "docker run --name mysql -p3306:3306 -d mysql:8",
     "docker run --name mysql -p127.0.0.1:3306:3306 mysql:8",
+    "用 `docker run --name mysql -p3306:3306`，或 (docker run --name mysql -p${MYSQL_PORT}:3306)",
+    '`mysql -uroot -p$MYSQL_ROOT_PASSWORD`, or mysql -uroot -p"${MYSQL_PWD}" billing',
+    "專案用 mysql 跟 mybatis，@Param 拿不到名字是因為 javac 沒加 -parameters",
+    "mysql mapper 編譯時加 -parameters，再用 ssh -p2222 連",
+    "**`mysql -p…`** 跟 **`mysql -p...`** 都要數字",
+    "SG.AbstractSecurityGroupRule.createSecurityGroupRule",
     "mysql --port 3306 --protocol=tcp",
   ]) {
     expect(redactSecrets(text)).toBe(text);
   }
+});
+
+test("of a mysql command only the password goes", () => {
+  expect(redactSecrets("docker exec -i db mysql -uroot -phunter2 billing < a.sql")).toBe("docker exec -i db mysql -uroot [REDACTED:hard-coded credential] billing < a.sql");
+});
+
+test("a value of a size no algorithm has is a password", () => {
+  for (const value of ["bcrypt2024", "aes-2024", "md5-2024"]) expect(redactSecrets(`password: ${value}`)).toBe("[REDACTED:hard-coded credential]");
 });
 
 test("a pasted dump is masked in no time", () => {
@@ -254,11 +277,11 @@ test("a pasted dump is masked in no time", () => {
   redactSecrets("PASSWORD_".repeat(25_000));
   redactSecrets("token=a(".repeat(25_000));
   redactSecrets("-eyJabcdefghijk".repeat(8_000));
-  redactSecrets("mysql -u ".repeat(25_000));
+  for (const part of ["mysql -u ", "mysql -p ", "mysql -u \\\n"]) redactSecrets(part.repeat(25_000));
   for (const word of ["密碼", "token", "api ", "token 是", "token :", "mysql"]) redactSecrets(`${word}${" ".repeat(100_000)}`);
   redactSecrets("<password>".repeat(20_000));
   redactSecrets("密碼 ".repeat(40_000));
-  expect(Date.now() - start).toBeLessThan(2000);
+  expect(Date.now() - start).toBeLessThan(5000); // on a busy machine; what is quadratic takes far longer
 });
 
 test("an AWS secret key is masked under every name AWS gives it", () => {

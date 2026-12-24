@@ -34856,20 +34856,16 @@ async function hasConfig() {
     throw new SetupError(`${configPath()} \u4E0D\u662F\u6A94\u6848\uFF0C\u6216\u662F\u9023\u5230\u4E0D\u5B58\u5728\u7684\u5730\u65B9\u3002${STOPPED}`);
   return false;
 }
-var KNOWN = {
-  capture: ["exclude"],
-  summary: ["enabled", "model"],
-  renamed: null,
-  embedding: ["provider", "model", "endpoint"],
-  memory: ["repo", "branch"],
-  repos: null
-};
+var KNOWN = { capture: ["exclude"], summary: ["enabled", "model"], renamed: null, embedding: null, memory: null, repos: null };
+function isMisplacedExclusion(key, value) {
+  return typeof value === "object" || /^exc?l[^/]*$/i.test(key);
+}
 function unknownNames(toml) {
   return Object.entries(toml).flatMap(([section, values]) => {
     if (!Object.hasOwn(KNOWN, section))
       return [section];
     const keys = KNOWN[section];
-    return Object.keys(values).filter((key) => keys ? !keys.includes(key) : !key.includes("/")).map((key) => `${section}.${key}`);
+    return Object.entries(values).filter(([key, value]) => keys ? !keys.includes(key) : isMisplacedExclusion(key, value)).map(([key]) => `${section}.${key}`);
   });
 }
 function writtenExclusions(text) {
