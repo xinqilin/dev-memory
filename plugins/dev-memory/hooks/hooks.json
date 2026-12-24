@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/src/hooks/session-start.ts\"",
+            "command": "cd \"${CLAUDE_PLUGIN_ROOT}/\" && bun src/hooks/session-start.ts",
             "statusMessage": "dev-memory: catching up"
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"${CLAUDE_PLUGIN_ROOT}/src/hooks/stop.ts\"",
+            "command": "cd \"${CLAUDE_PLUGIN_ROOT}/\" && bun src/hooks/stop.ts",
             "statusMessage": "dev-memory: archiving"
           }
         ]

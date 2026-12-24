@@ -1,0 +1,38 @@
+# Retrieval evaluation cases.
+#
+# Write the query the way you would ask months later — deliberately NOT in the words
+# stored in the memory, because that is the case that actually fails. A hit counts when what
+# opening it shows (memory_get; for a piece of a conversation, the whole exchange) contains every
+# string in all_of, or any string in any_of.
+#
+# Run:  dm eval ~/.dev-memory/queries.yaml
+#
+# This file is an example. Your own set belongs in ~/.dev-memory/queries.yaml, never in this
+# repository: it quotes your memory. Write it yourself, since only you can say which answer is right.
+
+cases:
+  - id: chinese-tokenizer
+    query: 中文的搜尋是怎麼切字的
+    expect:
+      any_of: ["bigram", "unicode61"]
+
+  - id: why-not-claude-mem
+    query: 為什麼不繼續用原本那套記憶工具
+    expect:
+      any_of: ["claude-mem", "中文搜不到", "FTS5 預設"]
+
+  - id: identifier-search
+    query: 那個一直維持某個狀態的欄位叫什麼
+    expect:
+      all_of: ["PAYMENT_OVERDUE_SECOND_NOTICE"]
+
+  - id: codex-mcp-config
+    query: Codex 要讀哪一個 MCP 設定檔
+    expect:
+      all_of: ["mcp.json"]
+      any_of: ["不讀", "只讀"]
+
+  - id: push-policy
+    query: 誰可以執行 push
+    expect:
+      any_of: ["使用者自己", "AI 不會"]

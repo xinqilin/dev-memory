@@ -1,11 +1,13 @@
 # dev-memory
 
-`dev-memory`：同時給 Claude Code 跟 Codex CLI 用的開發記憶 plugin，中文對話也搜得到。可以單人用，也可以搭配團隊的文件庫。這個 repo 本身也是 plugin 的 marketplace。
+`dev-memory`：同時給 Claude Code 跟 Codex CLI 用的長期記憶 plugin，中文對話也搜得到。一個人用，資料只在自己的電腦。這個 repo 本身也是 plugin 的 marketplace。
 
 ## 開始工作前
 
 維護者的工作筆記（進度、決策、被否決的方案）放在 `docs/internal/`，只存在維護者的電腦上，不在這個 repo 裡。
 有的話先讀 `docs/internal/HANDOFF.md`，需要細節再讀 `docs/internal/PLAN.md`；沒有就略過。
+
+改程式前先讀 [README 的〈開發〉](README.md#開發)：怎麼跑測試、型別檢查，還有改了 `src/` 要重建 `dist/`。
 
 ## 規則
 

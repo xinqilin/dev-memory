@@ -1,0 +1,8 @@
+{"timestamp":"2026-09-18T01:20:00.000Z","type":"session_meta","payload":{"session_id":"01999001-fixture-nogit","cwd":"/Users/demo/scratch","originator":"codex_cli_rs","cli_version":"0.154.0","source":"cli","history_mode":"paginated","git":null}}
+{"timestamp":"2026-09-18T01:20:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /Users/demo/scratch\n\n<INSTRUCTIONS>寫測試</INSTRUCTIONS>"}]}}
+{"timestamp":"2026-09-18T01:20:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context><cwd>/Users/demo/scratch</cwd></environment_context>"}]}}
+{"timestamp":"2026-09-18T01:20:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<user_shell_command><command>env</command></user_shell_command>"}]}}
+{"timestamp":"2026-09-18T01:20:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"在非 git 目錄裡問問題"}]}}
+{"timestamp":"2026-09-18T01:20:01.000Z","type":"event_msg","payload":{"type":"item_completed","thread_id":"t","turn_id":"1","item":{"type":"UserMessage","id":"i","content":[{"type":"text","text":"在非 git 目錄裡問問題"}]}}}
+{"timestamp":"2026-09-18T01:20:01.000Z","type":"event_msg","payload":{"type":"item_completed","thread_id":"t","turn_id":"1","item":{"type":"AgentMessage","id":"i","content":[{"type":"Text","text":"沒有 git 就不記 repo，之後預設不提交"}]}}}
+{"timestamp":"2026-09-18T01:20:01.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"沒有 git 就不記 repo，之後預設不提交"}]}}

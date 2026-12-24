@@ -1,9 +1,9 @@
 // Hooks swallow every error, because a session must never fail over the memory. A swallowed error
 // still has to show up somewhere, or "nothing is being recorded" has no explanation: it is kept
-// here, and `dev-memory setup` shows the latest one.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { homeDir } from "./config";
+// here, and `dm setup` shows the latest one.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ensureHomeDir, homeDir } from "./config";
 
 const KEEP_LINES = 200;
 
@@ -15,7 +15,7 @@ export function logHookError(hook: string, error: unknown): void {
   console.error(`dev-memory ${hook} hook: ${error}`);
   try {
     const path = hookLogPath();
-    mkdirSync(dirname(path), { recursive: true });
+    ensureHomeDir();
     const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : [];
     lines.push(`${new Date().toISOString()} ${hook}: ${String(error).replace(/\s+/g, " ")}`);
     writeFileSync(path, `${lines.slice(-KEEP_LINES).join("\n")}\n`);
@@ -24,12 +24,27 @@ export function logHookError(hook: string, error: unknown): void {
   }
 }
 
-/** The newest entry, or null when the hooks have never failed. */
-export function lastHookError(): { at: Date; message: string } | null {
+export interface HookError {
+  at: Date;
+  message: string; // "<hook>: <what went wrong>"
+}
+
+/** What went wrong, oldest first; with `hook`, only for that one. */
+export function hookErrors(hook?: string): HookError[] {
   const path = hookLogPath();
-  if (!existsSync(path)) return null;
-  const last = readFileSync(path, "utf8").trim().split("\n").at(-1) ?? "";
-  const space = last.indexOf(" ");
-  const at = new Date(last.slice(0, space));
-  return space === -1 || Number.isNaN(at.getTime()) ? null : { at, message: last.slice(space + 1) };
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .map((line) => ({ at: new Date(line.slice(0, line.indexOf(" "))), message: line.slice(line.indexOf(" ") + 1) }))
+    .filter(({ at, message }) => !Number.isNaN(at.getTime()) && (!hook || message.startsWith(`${hook}: `)));
+}
+
+/** It works again and nothing was lost, so what it reported before is no longer something to act on. */
+export function clearHookErrors(hook: string): void {
+  const path = hookLogPath();
+  if (!existsSync(path)) return;
+  const names = [`${hook}: `, `${hook.split(" ").at(-1)}: `]; // 0.12 did not write which tool it ran in
+  const lines = readFileSync(path, "utf8").split("\n").filter(Boolean);
+  const kept = lines.filter((line) => !names.some((name) => line.slice(line.indexOf(" ") + 1).startsWith(name)));
+  if (kept.length < lines.length) writeFileSync(path, kept.map((line) => `${line}\n`).join(""));
 }

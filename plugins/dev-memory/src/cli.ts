@@ -1,60 +1,67 @@
 #!/usr/bin/env bun
 // dev-memory CLI. Everything the hooks and skills do goes through here, so both tools behave alike.
-import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { join } from "node:path";
-import type { Host } from "./adapters/types";
-import { archiveFile, sweep, totals } from "./core/archive";
+import { skippedNote, sweep, totals } from "./core/archive";
+import { claudeAsk, notedEnv, ownEnv } from "./core/ask";
 import type { Database } from "bun:sqlite";
-import { configPath, dbPath, ensureConfig, expandHome, homeDir, loadConfig } from "./core/config";
-import { hasFts5, openDb, schemaVersion, sqliteVersion } from "./core/db";
+import { SetupError, expandHome, loadConfig } from "./core/config";
+import { databaseTrouble, openDb } from "./core/db";
 import { formatReport, parseCases, runEval, suggestCases } from "./core/eval";
-import { entityIndex, missingEntityPages } from "./core/entities";
-import { exportRecords } from "./core/export";
-import { type TurnScope, type TurnSelection, forgetRecord, forgetTurns, redactStored, selectTurns, unmaskedTurns } from "./core/forget";
-import { formatLint, lintRepo } from "./core/lint";
-import { configSuggestion, readReposYaml, resolveRepos, saveRepoPaths } from "./core/repos";
-import { findStaleDocs, formatStale } from "./core/staleness";
-import { indexExistingDocs } from "./core/index-docs";
-import { initRepo } from "./core/init-repo";
-import { publish } from "./core/publish";
+import { entityIndex } from "./core/entities";
+import { type TurnScope, type TurnSelection, forgetRecord, forgetTurns, redactStored, selectTurns, unmasked } from "./core/forget";
 import { formatSetup, runSetup } from "./core/setup";
-import { sync as syncRepo } from "./core/sync";
-import { branchName, changedPages, discardIngest, ensureWorktree, returnClosedIngests } from "./core/worktree";
-import { startReviewServer } from "./review/server";
-import { currentRepoId, repoIdFromDir } from "./core/repo-id";
-import { type RecordInput, addRecord, contentHash, findByContentHash, gitAuthor } from "./core/record";
-import { type Kind, type SearchHit, hitMeta, localDay, readEntry, readSession, search } from "./core/search";
+import { currentRepoId, currentRepoIds, repoIdFromDir } from "./core/repo-id";
+import { type RecordInput, addRecord, contentHash, findByContentHash } from "./core/record";
+import { DEFAULT_LIMIT, type SearchHit, hitMeta, inWords, readEntry, readSession, search } from "./core/search";
+import { localDay } from "./core/day";
+import { KINDS, type Kind } from "./core/fts";
+import { clearHookErrors, logHookError } from "./core/hook-log";
+import { dm, returnToStart } from "./core/shim";
+import { SUMMARY_LOG, autoSince, dayText, dropOrphans, dueSummaries, runSummaries, staleTopics, takeSummaryLock } from "./core/summary";
 
-const USAGE = `dev-memory
+/** Stored text goes to the terminal, which would act on the control characters in it: only newlines and tabs get there. */
+function print(text: string): void {
+  console.log(text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ""));
+}
 
-Usage:
-  dev-memory setup [--repo <path>]    Set everything up and check it: start here after installing (--skip-sweep, --skip-sync)
-  dev-memory init                     Create ~/.dev-memory, the local index and the config
-  dev-memory archive <file> [--host]  Archive new lines of one transcript (host is inferred from the path)
-  dev-memory sweep                    Archive every transcript of both tools
-  dev-memory search <query>           Keyword search (--repo, --here, --kind, --limit, --since, --until, --json)
-  dev-memory get <kind> <ref>         Print a search hit with its date and repo; a turn comes with its whole exchange
-  dev-memory session <id|ref>         Print a whole conversation, oldest turn first
-  dev-memory records                  List the saved cards, newest first (--here, --repo, --type, --json)
-  dev-memory forget                   Delete stored turns (--turn, --session, --cwd, --before, --excluded, --commands) or a local card (--record); previews until --yes
-  dev-memory redact                   Mask secrets in turns stored before masking covered them; previews until --yes
-  dev-memory record                   Save one record; reads its JSON from stdin
-  dev-memory eval <file.yaml>         Measure retrieval against a case file (--limit, --json)
-  dev-memory eval --suggest           Print candidate eval cases drawn from the memory
-  dev-memory init-repo <dir>          Add the memory repo scaffolding to an existing repository
-  dev-memory sync                     Import the memory repo's main branch into the local index (--repo, --skip-fetch)
-  dev-memory ingest-start <slug>      Open a worktree for a new ingest and print where it is
-  dev-memory export --branch <b>      Write local records from the repos in repos.yaml into the worktree as JSONL (--id)
-  dev-memory ingest-discard --branch <b>  Throw an unsent ingest away and hand its records back to the next one
-  dev-memory index-docs               Add the repo's existing hand-written docs to the README index
-  dev-memory repos                    Where each code repo is on this machine (--product, --save)
-  dev-memory entities                 Which tables, APIs and queues the records mention (--product, --json)
-  dev-memory lint                     Check the docs: links, README index, duplicate titles, supersedes (--repo)
-  dev-memory stale                    Compare each document's 程式碼位置 table with the local clones (--repo)
-  dev-memory review --branch <b>      Serve the local review page for that ingest
-  dev-memory publish --branch <b>     Push and open the PR. Only run this yourself; the agent must not.
-`;
+/** A mistake in what was typed: main() prints it with that command's usage and exits 2. */
+class UsageError extends Error {}
+
+function oneOf<T extends string>(option: string, value: string, allowed: readonly T[]): T {
+  if ((allowed as readonly string[]).includes(value)) return value as T;
+  throw new UsageError(`${option} takes ${allowed.join(", ")}, not "${value}"`);
+}
+
+function positive(option: string, value: string): number {
+  const number = Number(value);
+  if (Number.isInteger(number) && number > 0) return number;
+  throw new UsageError(`${option} takes a whole number above 0, not "${value}"`);
+}
+
+const isText = (item: unknown) => typeof item === "string";
+const hasName = (item: unknown) => isText((item as { name?: unknown } | null)?.name);
+
+/** The lists on a card, what each item has to be, and one to copy from. */
+const CARD_LISTS = [
+  ["repos", isText, '["acme/billing"]'],
+  ["entities", hasName, '[{"kind":"table","name":"export_job"}]'],
+  ["files", Boolean, '["src/export/Runner.java"]'],
+  ["commits", Boolean, '["1a2b3c4"]'],
+] as const;
+
+/** What is wrong with a card, if anything: one kept in another shape could not be listed or read again. */
+function cardProblem(card: RecordInput): string | undefined {
+  if (!card?.type || !card.title || !card.body) return 'record needs at least {"type":"decision","title":"…","body":"…"}';
+  const text = (["type", "title", "body", "product", "branch", "supersedes"] as const).find((name) => !isText(card[name] ?? ""));
+  if (text) return `record: ${text} has to be text`;
+  const list = CARD_LISTS.find(([name, fits]) => {
+    const given: unknown = card[name] ?? [];
+    return !(Array.isArray(given) && given.every(fits));
+  });
+  if (list) return `record: ${list[0]} has to be a list like ${list[2]}`;
+}
 
 /** The mem-save skill pipes JSON in, which avoids quoting a multi-line body on a command line. */
 async function addRecordFromStdin(): Promise<number> {
@@ -66,326 +73,59 @@ async function addRecordFromStdin(): Promise<number> {
     console.error(`record expects JSON on stdin: ${error}`);
     return 2;
   }
-  if (!input?.type || !input?.title || !input?.body) {
-    console.error('record needs at least {"type":"decision","title":"…","body":"…"}');
+  const problem = cardProblem(input);
+  if (problem) {
+    console.error(problem);
     return 2;
   }
 
   const db = openDb();
   try {
+    if (input.supersedes && !db.query("select 1 from record where id = ?").get(input.supersedes)) {
+      console.error(`record: supersedes has to be the id of a saved card, and there is no ${input.supersedes}`);
+      return 2;
+    }
     const existing = findByContentHash(db, contentHash(input));
     if (existing) {
-      console.log(`already saved as ${existing}`);
+      print(`已經存過了：${existing}`);
       return 0;
     }
     const record = addRecord(db, input);
-    console.log(`saved ${record.id} (${record.type}) ${record.title}`);
-    console.log(`author ${record.author}  repos ${record.repos.join(", ") || "none"}  branch ${record.branch ?? "none"}`);
-    console.log(
-      (await loadConfig()).memory.repo
-        ? "stored locally until it is submitted to the memory repo"
-        : `personal mode: stored only in ${dbPath()}`,
-    );
+    print(`存好了：${record.id}（${record.type}）${record.title}`);
+    if (record.title !== input.title || record.body !== input.body) print(`像是機密的字已經遮掉，用 ${dm()} get record ${record.id} 看一下有沒有遮錯。`);
+    print(`作者 ${record.author} · repo ${record.repos.join("、") || "無"} · branch ${record.branch ?? "無"}`);
     return 0;
   } finally {
     db.close();
   }
-}
-
-async function memoryRepo(explicit?: string): Promise<string | null> {
-  const repo = explicit ?? (await loadConfig()).memory.repo;
-  if (!repo) {
-    console.error("No memory repo configured. Set memory.repo in ~/.dev-memory/config.toml, or pass --repo <path>.");
-    return null;
-  }
-  return repo;
-}
-
-async function runIngestStart(args: string[]): Promise<number> {
-  const { values, positionals } = parseArgs({ args, options: { repo: { type: "string" }, branch: { type: "string" } }, allowPositionals: true });
-  const repo = await memoryRepo(values.repo);
-  if (!repo) return 2;
-
-  const slug = positionals.join(" ").trim();
-  if (!slug && !values.branch) {
-    console.error("ingest-start needs a slug, for example: dev-memory ingest-start export-partial-failure");
-    return 2;
-  }
-
-  const branch = values.branch ?? branchName(gitAuthor(repo), slug);
-  const worktree = ensureWorktree(repo, branch);
-  console.log(`branch    ${branch}`);
-  console.log(`worktree  ${worktree.path}${worktree.created ? "  (created)" : "  (resumed)"}`);
-  console.log("Write the pages in the worktree, then: dev-memory review --branch " + branch);
-  return 0;
-}
-
-async function runExport(args: string[]): Promise<number> {
-  const { values } = parseArgs({
-    args,
-    options: { repo: { type: "string" }, branch: { type: "string" }, id: { type: "string", multiple: true } },
-  });
-  const repo = await memoryRepo(values.repo);
-  if (!repo) return 2;
-  if (!values.branch) {
-    console.error("export needs --branch <branch>");
-    return 2;
-  }
-
-  const worktree = ensureWorktree(repo, values.branch, { fetch: false });
-  const db = openDb();
-  try {
-    const result = await exportRecords(db, worktree.path, { ids: values.id });
-    console.log(`${result.written} records written, ${result.alreadyThere} already in the repo`);
-    for (const file of result.files) console.log(`  ${file}`);
-    if (result.outOfScope > 0) {
-      console.log(`${result.outOfScope} local records stay on this machine: none of their repos is in repos.yaml (to send one anyway: --id <id>)`);
-    }
-    return 0;
-  } finally {
-    db.close();
-  }
-}
-
-async function runIngestDiscard(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { repo: { type: "string" }, branch: { type: "string" } } });
-  const repo = await memoryRepo(values.repo);
-  if (!repo) return 2;
-  if (!values.branch) {
-    console.error("ingest-discard needs --branch <branch>");
-    return 2;
-  }
-
-  const config = await loadConfig();
-  const db = openDb();
-  try {
-    const result = discardIngest(repo, values.branch, db, `origin/${config.memory.branch}`);
-    if (result.status === "missing") {
-      console.error(`找不到 ${values.branch}：沒有這個分支，也沒有它的工作區`);
-      return 1;
-    }
-    if (result.status === "pushed") {
-      console.error(`${values.branch} 已經 push 過，而且 PR 還開著（或查不到狀態），卡片在它的 PR 裡，本機什麼都沒動。\n要放棄的話，先到 GitHub 把 PR 關掉，再跑一次這個指令。`);
-      return 1;
-    }
-    console.log(`已捨棄 ${values.branch}：工作區跟本機分支都刪了，${result.returned} 張卡片退回本機，下次 ingest 會再帶上`);
-    return 0;
-  } finally {
-    db.close();
-  }
-}
-
-async function runRepos(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { repo: { type: "string" }, product: { type: "string" }, save: { type: "boolean" } } });
-  const memory = await memoryRepo(values.repo);
-  if (!memory) return 2;
-
-  const byProduct = await readReposYaml(memory);
-  if (byProduct.size === 0) {
-    console.error(`repos.yaml 裡沒有任何 repo：${join(memory, "repos.yaml")}`);
-    return 1;
-  }
-
-  let missing = 0;
-  for (const [product, entries] of byProduct) {
-    if (values.product && values.product !== product) continue;
-    console.log(`\n${product}`);
-    const resolved = await resolveRepos(entries);
-    for (const repo of resolved) {
-      const note = repo.branchPerJob ? `  （一支批次一個分支，前綴 ${repo.jobBranchPrefix}）` : "";
-      const refs = `  ref 依序試：${repo.refs.join(" → ")}`;
-      if (repo.path) {
-        console.log(`  ✓ ${repo.id}`);
-        console.log(`    ${repo.path}  [${repo.via === "config" ? "設定檔" : "自動找到"}]${note}`);
-        console.log(`  ${refs}`);
-      } else {
-        missing++;
-        console.log(`  ✗ ${repo.id}  找不到本機 clone${note}`);
-      }
-    }
-    if (values.save) {
-      const saved = await saveRepoPaths(resolved);
-      if (saved > 0) console.log(`\n  已寫進 ${configPath()}（${saved} 個），之後不再重新探測`);
-    }
-    const suggestion = configSuggestion(resolved);
-    if (suggestion) {
-      console.log(`\n  把下面幾行加進 ${configPath()}：\n`);
-      for (const line of suggestion.split("\n")) console.log(`    ${line}`);
-    }
-  }
-  return missing > 0 ? 1 : 0;
 }
 
 async function runEntities(args: string[]): Promise<number> {
   const { values } = parseArgs({ args, options: { product: { type: "string" }, json: { type: "boolean" } } });
+  const { renamed } = await loadConfig();
   const db = openDb();
   try {
-    const entities = entityIndex(db, { product: values.product });
-    const missing = new Set(missingEntityPages(db, entities).map((entity) => `${entity.kind}:${entity.name}`));
-
+    const entities = entityIndex(db, { product: values.product, renamed });
     if (values.json) {
-      console.log(JSON.stringify(entities.map((entity) => ({ ...entity, hasPage: !missing.has(`${entity.kind}:${entity.name}`) })), null, 2));
+      print(JSON.stringify(entities, null, 2));
       return 0;
     }
     if (entities.length === 0) {
-      console.log("紀錄裡還沒有提到任何 entity。");
+      print(`${values.product ? `product 是 ${values.product} 的` : ""}卡片裡還沒有提到任何資料表、API 或 queue。`);
       return 0;
     }
     for (const entity of entities) {
-      const page = missing.has(`${entity.kind}:${entity.name}`) ? "  ← 還沒有文件提到" : "";
-      console.log(`${entity.kind.padEnd(9)} ${entity.name}${page}`);
-      if (entity.writers.length > 0) console.log(`          寫入：${entity.writers.join(", ")}`);
-      if (entity.readers.length > 0) console.log(`          讀取：${entity.readers.join(", ")}`);
+      print(`${entity.kind.padEnd(9)} ${entity.name}`);
+      if (entity.writers.length > 0) print(`          寫入：${entity.writers.join(", ")}`);
+      if (entity.readers.length > 0) print(`          讀取：${entity.readers.join(", ")}`);
       const unknown = entity.uses.filter((use) => use.access === "unknown").map((use) => use.repo);
-      if (unknown.length > 0) console.log(`          未標明讀寫：${[...new Set(unknown)].join(", ")}`);
-      console.log(`          來自 ${entity.recordIds.length} 筆紀錄`);
+      if (unknown.length > 0) print(`          未標明讀寫：${[...new Set(unknown)].join(", ")}`);
+      print(`          來自 ${entity.recordIds.length} 張卡片`);
     }
     return 0;
   } finally {
     db.close();
   }
-}
-
-async function runLint(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { repo: { type: "string" } } });
-  const repo = await memoryRepo(values.repo);
-  if (!repo) return 2;
-
-  const db = openDb();
-  try {
-    const report = await lintRepo(db, repo);
-    console.log(formatLint(report));
-    return report.findings.some((finding) => finding.level === "error") ? 1 : 0;
-  } finally {
-    db.close();
-  }
-}
-
-async function runStale(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { repo: { type: "string" } } });
-  const repo = await memoryRepo(values.repo);
-  if (!repo) return 2;
-
-  console.log(formatStale(await findStaleDocs(repo)));
-  return 0;
-}
-
-async function runIndexDocs(args: string[]): Promise<number> {
-  const { values, positionals } = parseArgs({ args, options: { repo: { type: "string" } }, allowPositionals: true });
-  const repo = positionals[0] ?? (await memoryRepo(values.repo));
-  if (!repo) return 2;
-
-  const result = await indexExistingDocs(repo);
-  console.log(
-    `${result.docs.length} 份文件補進 ${result.indexPath}，${result.alreadyIndexed} 份原本就索引到了${result.changed ? "" : "（沒有變更）"}`,
-  );
-  for (const doc of result.docs) console.log(`  ${doc}`);
-  return 0;
-}
-
-async function runReview(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { repo: { type: "string" }, branch: { type: "string" }, open: { type: "boolean", default: true } } });
-  const repo = await memoryRepo(values.repo);
-  if (!repo) return 2;
-  if (!values.branch) {
-    console.error("review needs --branch <branch>");
-    return 2;
-  }
-
-  const worktree = ensureWorktree(repo, values.branch, { fetch: false });
-  const config = await loadConfig();
-  let finished: () => void;
-  const untilDone = new Promise<void>((resolve) => {
-    finished = resolve;
-  });
-  const server = startReviewServer({
-    worktree: worktree.path,
-    branch: values.branch,
-    base: `origin/${config.memory.branch}`,
-    // The button in the page is the only way to publish; the agent is told never to call it.
-    onPublish: async (path, branch) => publish(path, branch, { base: config.memory.branch }),
-    onFinished: () => finished(),
-  });
-
-  console.log(`review page: ${server.url}`);
-  console.log(`pages in this ingest: ${changedPages(worktree.path, `origin/${config.memory.branch}`).length}`);
-  if (values.open) spawnSync(process.platform === "darwin" ? "open" : "xdg-open", [server.url]);
-  console.log("Press Ctrl-C to stop, or send the PR and this closes by itself.");
-  await untilDone; // the publish button ends the review
-  server.stop();
-  console.log("PR 已送出，審核頁關閉。合併後記得跑 `dev-memory sync`。");
-  return 0;
-}
-
-async function runPublish(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { repo: { type: "string" }, branch: { type: "string" }, "no-pr": { type: "boolean" } } });
-  const repo = await memoryRepo(values.repo);
-  if (!repo) return 2;
-  if (!values.branch) {
-    console.error("publish needs --branch <branch>");
-    return 2;
-  }
-
-  const config = await loadConfig();
-  const worktree = ensureWorktree(repo, values.branch, { fetch: false });
-  try {
-    const result = publish(worktree.path, values.branch, { base: config.memory.branch, openPr: !values["no-pr"] });
-    console.log(result.message);
-    return 0;
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
-}
-
-async function runSync(args: string[]): Promise<number> {
-  const { values } = parseArgs({ args, options: { repo: { type: "string" }, "skip-fetch": { type: "boolean" } } });
-  const config = await loadConfig();
-  const repo = values.repo ?? config.memory.repo;
-  if (!repo) {
-    console.error("No memory repo configured. Set memory.repo in ~/.dev-memory/config.toml, or pass --repo <path>.");
-    return 2;
-  }
-
-  const db = openDb();
-  try {
-    const result = syncRepo(db, repo, { branch: config.memory.branch, fetch: !values["skip-fetch"] });
-    console.log(
-      `records: ${result.records.imported} imported, ${result.records.alreadyThere} already here` +
-        (result.records.markedMerged ? ` (${result.records.markedMerged} of mine are now on ${config.memory.branch})` : ""),
-    );
-    console.log(`pages:   ${result.pages.imported} indexed, ${result.pages.removed} removed`);
-    // Offline means GitHub cannot be asked either, so a closed PR waits for the next sync.
-    if (!values["skip-fetch"]) {
-      for (const closed of returnClosedIngests(repo, db, `origin/${config.memory.branch}`)) {
-        console.log(`PR closed without merging: ${closed.branch} — ${closed.returned} records back to local, the next ingest carries them`);
-        console.log(`  its worktree is still there: dev-memory ingest-discard --branch ${closed.branch}`);
-      }
-    }
-    return 0;
-  } catch (error) {
-    console.error(`sync failed: ${error instanceof Error ? error.message : error}`);
-    return 1;
-  } finally {
-    db.close();
-  }
-}
-
-async function runInitRepo(args: string[]): Promise<number> {
-  const target = args[0];
-  if (!target) {
-    console.error("init-repo needs the path of the repository to set up");
-    return 2;
-  }
-
-  const { created, kept } = await initRepo(target);
-  for (const file of created) console.log(`created  ${file}`);
-  for (const file of kept) console.log(`kept     ${file}`);
-  console.log(`\n${created.length} added, ${kept.length} already there. Nothing was overwritten.`);
-  if (created.length > 0) {
-    console.log("Next: fill in repos.yaml, run dev-memory index-docs to list the existing docs in README.md, then commit.");
-  }
-  return 0;
 }
 
 async function runEvalFile(args: string[]): Promise<number> {
@@ -398,7 +138,7 @@ async function runEvalFile(args: string[]): Promise<number> {
   if (values.suggest) {
     const db = openDb();
     try {
-      console.log(suggestCases(db, values.limit ? Number(values.limit) : 30));
+      print(suggestCases(db, values.limit ? positive("--limit", values.limit) : 30));
       return 0;
     } finally {
       db.close();
@@ -407,98 +147,50 @@ async function runEvalFile(args: string[]): Promise<number> {
 
   const path = positionals[0];
   if (!path) {
-    console.error("eval needs a case file");
-    return 2;
+    throw new UsageError("eval needs a case file");
   }
 
+  if (!existsSync(path)) throw new UsageError(`there is no file ${path}`);
   const cases = parseCases(await Bun.file(path).text());
   const db = openDb();
   try {
-    const report = runEval(db, cases, values.limit ? Number(values.limit) : 5);
-    console.log(values.json ? JSON.stringify(report, null, 2) : formatReport(report));
+    const report = runEval(db, cases, values.limit ? positive("--limit", values.limit) : 5);
+    print(values.json ? JSON.stringify(report, null, 2) : formatReport(report));
     return 0;
   } finally {
     db.close();
   }
 }
 
-function hostFromPath(path: string): Host {
-  return path.includes("/.codex/") || /rollout-[^/]*\.jsonl$/.test(path) ? "codex" : "claude-code";
-}
-
 async function setup(args: string[]): Promise<number> {
   const { values } = parseArgs({
     args,
     options: {
-      repo: { type: "string" },
-      branch: { type: "string" },
+      summary: { type: "string" },
       "skip-sweep": { type: "boolean" },
-      "skip-sync": { type: "boolean" },
     },
   });
+  const summary = values.summary === undefined ? undefined : oneOf("--summary", values.summary, ["on", "off"]);
 
-  const result = await runSetup({
-    repo: values.repo,
-    branch: values.branch,
-    sweep: !values["skip-sweep"],
-    sync: !values["skip-sync"],
-  });
-  console.log(formatSetup(result));
+  const result = await runSetup({ summary: summary && summary === "on", sweep: !values["skip-sweep"] });
+  print(formatSetup(result));
   return result.checks.every((check) => check.ok) ? 0 : 1;
 }
 
-async function init(): Promise<number> {
-  const config = await ensureConfig();
-  const db = openDb();
-  const fts5 = hasFts5(db);
-  const settings = await loadConfig();
-
-  console.log(
-    [
-      `home        ${homeDir()}`,
-      `config      ${configPath()}${config.created ? "  (created)" : "  (kept)"}`,
-      `database    ${dbPath()}  (schema v${schemaVersion(db)})`,
-      `sqlite      ${sqliteVersion(db)}  FTS5: ${fts5 ? "yes" : "NO"}`,
-      `bun         ${Bun.version}  ${process.execPath}`,
-      `search      ${settings.embedding.provider}${settings.embedding.model ? ` (${settings.embedding.model})` : ""}`,
-    ].join("\n"),
-  );
-  db.close();
-
-  if (!fts5) {
-    console.error("\nThis SQLite build has no FTS5, so keyword search cannot work. Use a SQLite build with FTS5 enabled.");
-    return 1;
-  }
-  return 0;
-}
-
-async function archive(args: string[]): Promise<number> {
-  const { values, positionals } = parseArgs({ args, options: { host: { type: "string" } }, allowPositionals: true });
-  const path = positionals[0];
-  if (!path) {
-    console.error("archive needs a transcript path");
-    return 2;
-  }
-
+async function sweepAll(args: string[]): Promise<number> {
+  const { again } = parseArgs({ args, options: { again: { type: "boolean" } } }).values;
   const { exclude } = (await loadConfig()).capture;
   const db = openDb();
-  const result = await archiveFile(db, path, (values.host as Host) ?? hostFromPath(path), exclude);
-  db.close();
-  console.log(`${result.inserted} new turns, ${result.duplicates} already stored (${result.bytes} bytes read)`);
-  return 0;
-}
-
-async function sweepAll(): Promise<number> {
-  const { exclude } = (await loadConfig()).capture;
-  const db = openDb();
-  const results = await sweep(db, { exclude });
+  const swept = await sweep(db, { exclude, again });
   const stored = (db.query("select count(*) as n from turn").get() as { n: number }).n;
   db.close();
 
-  const { files, inserted, duplicates } = totals(results);
-  console.log(`scanned ${results.length} transcripts, ${inserted} new turns from ${files} files, ${duplicates} already stored`);
-  console.log(`turn table now holds ${stored} rows`);
-  return 0;
+  const { files, inserted, duplicates } = totals(swept);
+  print(`看了 ${swept.results.length} 個對話檔，從 ${files} 個檔案收進 ${inserted} 則新訊息，${duplicates} 則本來就有。`);
+  print(`目前共 ${stored} 則訊息。`);
+  const skipped = skippedNote(swept);
+  if (skipped) console.error(skipped);
+  return skipped ? 1 : 0;
 }
 
 async function runSearch(args: string[]): Promise<number> {
@@ -517,19 +209,19 @@ async function runSearch(args: string[]): Promise<number> {
   });
 
   const query = positionals.join(" ").trim();
-  if (!query) {
-    console.error("search needs a query");
-    return 2;
-  }
+  if (!query) throw new UsageError("search needs something to look for");
+
+  const kinds = values.kind?.map((kind) => oneOf("--kind", kind, KINDS));
+  const limit = values.limit === undefined ? DEFAULT_LIMIT : positive("--limit", values.limit);
 
   const { renamed } = await loadConfig();
   const db = openDb();
   let hits: SearchHit[];
   try {
     hits = search(db, query, {
-      limit: values.limit ? Number(values.limit) : undefined,
+      limit: limit + 1, // to know whether there are more
       repoId: values.repo ?? (values.here ? repoIdFromDir(process.cwd()) : null),
-      kinds: values.kind as Kind[] | undefined,
+      kinds,
       since: values.since,
       until: values.until,
       renamed,
@@ -541,40 +233,50 @@ async function runSearch(args: string[]): Promise<number> {
     db.close();
   }
 
+  const more = hits.length > limit;
+  hits = hits.slice(0, limit);
   if (values.json) {
-    console.log(JSON.stringify(hits, null, 2));
+    print(JSON.stringify(hits, null, 2));
   } else if (hits.length === 0) {
-    console.log("no hits");
+    const limits = (["kind", "since", "until"] as const).filter((name) => values[name]).map((name) => `--${name}`);
+    print(limits.length > 0 ? `沒有找到。拿掉 ${limits.join("、")} 再試一次。` : "沒有找到。換個說法，或少打幾個詞再試一次。");
   } else {
     for (const hit of hits) {
-      console.log(`${hit.kind.padEnd(6)} ${hit.ref}  ${hitMeta(hit)}`);
-      console.log(`       ${hit.title}`);
-      console.log(`       ${hit.snippet.replace(/\s+/g, " ")}\n`);
+      print(`${hit.kind.padEnd(6)} ${hit.ref}  ${hitMeta(hit)}`);
+      print(`       ${hit.title}`);
+      print(`       ${hit.snippet.replace(/\s+/g, " ")}\n`);
     }
+    if (more) print(`只列出最相關的 ${limit} 筆，還有別的。加 --limit ${limit * 3} 多看一些，或多給一個詞。`);
   }
   return 0;
 }
 
-function runGet(args: string[]): number {
-  const [kind, ref] = args;
-  if (!kind || !ref) {
-    console.error("get needs a kind and a ref");
-    return 2;
-  }
+async function runGet(args: string[]): Promise<number> {
+  const [given, ref] = args;
+  if (!given || !ref) throw new UsageError("get needs a kind and a ref");
+  const kind = oneOf("get", given, KINDS);
+  const { renamed } = await loadConfig();
   const db = openDb();
-  const body = readEntry(db, kind as Kind, ref);
+  const body = readEntry(db, kind, ref, renamed);
   db.close();
   if (body === null) {
-    console.error(`not found: ${kind} ${ref}`);
+    console.error(`找不到 ${kind} ${ref}`);
     return 1;
   }
-  console.log(body);
+  print(body);
   return 0;
 }
 
-function describeSelection(selection: TurnSelection): string {
-  const span = selection.first ? `，${localDay(selection.first)} 到 ${localDay(selection.last)}` : "";
-  return `${selection.turns} 筆對話（${selection.sessions} 個 session${span}）`;
+const FORGET_SHOWN = 20;
+
+/** One line per conversation, without what was said in it: that may be why it has to go. */
+function listSelection({ from }: TurnSelection): string[] {
+  const lines = from.slice(0, FORGET_SHOWN).map(({ session, repo, first, last, turns, copies }) => {
+    const days = [...new Set([localDay(first), localDay(last)])].filter(Boolean).join(" 到 ");
+    const copied = copies > 0 ? `，其中 ${copies} 則是接續或分岔時帶過去的同一句` : "";
+    return `  ${[session, days, repo, `${turns} 則`].filter(Boolean).join(" · ")}${copied}`;
+  });
+  return from.length > FORGET_SHOWN ? [...lines, `  …還有 ${from.length - FORGET_SHOWN} 個對話`] : lines;
 }
 
 function forgetCard(db: Database, id: string, apply: boolean): number {
@@ -584,20 +286,16 @@ function forgetCard(db: Database, id: string, apply: boolean): number {
     console.error(`找不到卡片 ${id}`);
     return 1;
   }
-  if (result === "shared") {
-    console.error(`卡片 ${id} 已經送到團隊 repo，那裡的卡片只增不改，所以不能刪。決定改了就存一張新卡片，用 supersedes 指向它。`);
-    return 1;
-  }
   if (result !== "ok") {
     console.error(`卡片 ${result.supersededBy} 取代了 ${id}，刪掉會讓它指向不存在的卡片。要刪就先刪 ${result.supersededBy}。`);
     return 1;
   }
   if (!apply) {
-    console.log(`會刪掉卡片 ${id}：${title}`);
-    console.log("確定要刪就加 --yes 再跑一次。刪了就回不來。");
+    print(`會刪掉卡片 ${id}：${title}`);
+    print("確定要刪就加 --yes 再跑一次。刪了就回不來。");
     return 0;
   }
-  console.log(`已刪掉卡片 ${id}：${title}`);
+  print(`已刪掉卡片 ${id}：${title}`);
   return 0;
 }
 
@@ -615,60 +313,184 @@ async function runForget(args: string[]): Promise<number> {
       yes: { type: "boolean" },
     },
   });
+  const { record, yes, ...messages } = values;
+  if (record && Object.keys(messages).length > 0) throw new UsageError(`--record deletes one card, so it does not go with ${inWords(Object.keys(messages).map((name) => `--${name}`))}`);
+  const config = await loadConfig();
   const scope: TurnScope = {
     turn: values.turn,
     session: values.session,
-    cwd: values.cwd ? expandHome(values.cwd) : undefined,
+    cwd: values.cwd ? resolve(expandHome(values.cwd)) : undefined,
     before: values.before,
-    excluded: values.excluded ? (await loadConfig()).capture.exclude : undefined,
+    excluded: values.excluded ? config.capture.exclude : undefined,
     commands: values.commands,
   };
 
   const db = openDb();
   try {
-    if (values.record) return forgetCard(db, values.record, values.yes ?? false);
+    if (record) return forgetCard(db, record, yes ?? false);
 
     let selection: TurnSelection;
     try {
       selection = selectTurns(db, scope);
     } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error));
-      return 2;
+      throw new UsageError(error instanceof Error ? error.message : String(error));
     }
     if (selection.turns === 0) {
-      console.log("沒有符合的對話，什麼都沒刪。");
+      print("沒有符合的訊息，什麼都沒刪。");
       return 0;
     }
     if (!values.yes) {
-      console.log(`會刪掉 ${describeSelection(selection)}。`);
-      console.log("確定要刪就加 --yes 再跑一次。刪了就回不來。");
+      print(`會刪掉 ${selection.turns} 則訊息，出自 ${selection.from.length} 個對話，連同從它們整理出來的摘要；用到那些摘要的主題會清空重寫：`);
+      for (const line of listSelection(selection)) print(line);
+      print("確定要刪就加 --yes 再跑一次。刪了就回不來。");
       return 0;
     }
-    console.log(`已刪掉 ${forgetTurns(db, scope)} 筆對話。`);
-    if (scope.cwd) console.log("這個目錄之後的對話還是會照設定收；不想收就把它加進 config.toml 的 [capture] exclude。");
+    print("刪除中，檔案裡的殘留也會一起清掉；資料很多的話要一兩分鐘。");
+    print(`已刪掉 ${forgetTurns(db, scope)} 則訊息。`);
+    const first = selection.from.find((part) => part.first)?.first;
+    const left = first ? dueSummaries(db, { since: localDay(first)!, exclude: config.capture.exclude }).filter((due) => due.day < autoSince()) : [];
+    if (config.summary.enabled && left.length > 0) {
+      print(`${left.length} 段較早的對話還有留下的訊息但沒有摘要，背景不會補。要重新整理就跑 ${dm()} summarize --since ${left.map((due) => due.day).sort()[0]}`);
+    }
+    if (scope.cwd) print("這個目錄之後的對話還是會照設定收；不想收就把它加進 config.toml 的 [capture] exclude。");
     return 0;
   } finally {
     db.close();
   }
 }
 
+const KIND_NAMES: Record<Kind, string> = { topic: "主題", record: "卡片", summary: "摘要", turn: "訊息" };
+
+function tally(names: string[]): string {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, count]) => `${name} ${count}`).join("、");
+}
+
+const REDACT_SHOWN = 20;
+
 function runRedact(args: string[]): number {
   const { values } = parseArgs({ args, options: { yes: { type: "boolean" } } });
   const db = openDb();
   try {
-    const found = unmaskedTurns(db);
+    const found = unmasked(db);
     if (found.length === 0) {
-      console.log("存著的對話都遮過了，沒有要遮的。");
+      print("沒有要遮的：認得出來的機密都遮過了。");
       return 0;
     }
     if (!values.yes) {
-      const kinds = new Map<string, number>();
-      for (const kind of found.flatMap((turn) => turn.kinds)) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
-      console.log(`${found.length} 筆對話含疑似機密：${[...kinds].map(([kind, n]) => `${kind} ${n}`).join("、")}`);
-      console.log("遮掉就加 --yes 再跑一次。遮了就回不來；規則寧可多遮，可能會遮到不是機密的字。");
+      print(`${found.length} 筆內容含疑似機密（${tally(found.map((entry) => KIND_NAMES[entry.kind]))}）：${tally(found.flatMap((entry) => entry.secrets))}`);
+      for (const { kind, ref, near } of found.slice(0, REDACT_SHOWN)) print(`  ${kind} ${ref}  ${near}`);
+      if (found.length > REDACT_SHOWN) print(`  …還有 ${found.length - REDACT_SHOWN} 筆`);
+      print(`遮掉就加 --yes 再跑一次。遮了就回不來；規則寧可多遮，可能會遮到不是機密的字。\n要看原文，自己在終端機跑 ${dm()} get <種類> <編號>；不要叫 AI 跑，機密會跟著進到對話裡。`);
       return 0;
     }
-    console.log(`已遮掉 ${redactStored(db)} 筆對話。`);
+    print(`已遮掉 ${redactStored(db)} 筆內容裡的機密。`);
+    return 0;
+  } finally {
+    db.close();
+  }
+}
+
+async function runSummarize(args: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      since: { type: "string" },
+      session: { type: "string" },
+      again: { type: "boolean" },
+      yes: { type: "boolean" },
+      background: { type: "boolean" },
+    },
+  });
+  const background = values.background ?? false;
+  const config = await loadConfig();
+  if (background && !config.summary.enabled) return 0; // it shows no preview, so only the setting lets it run
+  const release = takeSummaryLock();
+  if (!release) {
+    if (!background) print("背景正在整理，等它做完再跑一次。");
+    return 0;
+  }
+
+  const db = openDb();
+  try {
+    dropOrphans(db);
+    const since = values.since ?? (values.session ? "1970-01-01" : autoSince());
+    const { exclude } = config.capture;
+    const quietAt = background ? new Date() : undefined;
+    const due = dueSummaries(db, { since, exclude, session: values.session, again: values.again, quietAt });
+    if (due.length === 0 && (values.session || staleTopics(db, exclude, quietAt).length === 0)) {
+      if (!background) print(values.session ? `沒有要整理的：找不到 ${values.session}，或已經整理過了（要重寫就加 --again）。` : `${since} 之後的對話都整理過了。更早的用 --since YYYY-MM-DD，要重寫就加 --again。`);
+      return 0;
+    }
+    if (!background && !values.yes) {
+      const topics = staleTopics(db, exclude).length;
+      if (topics > 0) print(`會重寫 ${topics} 個主題，它們有還沒併進去的摘要。`);
+      const chars = due.reduce((sum, item) => sum + dayText(db, item, exclude).text.length, 0);
+      if (due.length > 0) print(`會${values.again ? "重新" : ""}整理 ${values.session ? `${values.session} ` : `${since} 之後`}的 ${due.length} 段對話（一段是一個對話的一天），約 ${Math.ceil(chars / 10000)} 萬字。`);
+      print(`會用到你的 Claude 額度（${config.summary.model}），內容會送給 Anthropic，包括在 Codex 裡的對話。確定就加 --yes 再跑一次。`);
+      return 0;
+    }
+
+    const model = config.summary.model;
+    const stillExcluded = async () => {
+      const now = await loadConfig();
+      return background && !now.summary.enabled ? null : now.capture.exclude;
+    };
+    const report = await runSummaries(db, due, claudeAsk(model, await ownEnv(notedEnv(db))), { model, exclude: stillExcluded, quietAt, log: background ? undefined : print });
+    if (report.summaries + report.skipped + report.topics > 0) clearHookErrors(SUMMARY_LOG);
+    if (background) {
+      for (const error of report.errors) logHookError(SUMMARY_LOG, error);
+    } else {
+      print(`\n${report.summaries} 則摘要，${report.skipped} 段沒有值得記的，更新 ${report.topics} 個主題，用了約 ${Math.ceil(report.tokens / 1000)}K tokens`);
+      if (report.errors.length > 0) print(`${report.errors.length} 次失敗，沒做完的下次會再試。`);
+    }
+    return report.errors.length > 0 ? 1 : 0;
+  } catch (error) {
+    if (background) logHookError(SUMMARY_LOG, error);
+    else console.error(error instanceof Error ? error.message : String(error));
+    return 1;
+  } finally {
+    db.close();
+    release();
+  }
+}
+
+/** The one repo to list, or null for all of them. */
+function repoAsked({ repo, here }: { repo?: string; here?: boolean }): string | null {
+  if (repo || !here) return repo ?? null;
+  const found = repoIdFromDir(process.cwd());
+  if (!found) throw new SetupError("這個目錄沒有 repo 名稱（名稱取自 git remote origin），用不了 --here。改用 --repo <owner/name>。");
+  return found;
+}
+
+async function runTopics(args: string[]): Promise<number> {
+  const { values } = parseArgs({ args, options: { here: { type: "boolean" }, repo: { type: "string" }, json: { type: "boolean" } } });
+  const { renamed, summary } = await loadConfig();
+  const repoId = currentRepoId(repoAsked(values), renamed);
+
+  const db = openDb();
+  try {
+    const rows = db
+      .query("select t.id, t.title, t.repos, t.ts, (select count(*) from summary s where s.topic_id = t.id) as summaries from topic t order by t.ts desc")
+      .all() as { id: string; title: string; repos: string; ts: string; summaries: number }[];
+    const shown = rows
+      .map((row) => ({ ...row, repos: currentRepoIds(row.repos, renamed) }))
+      .filter((row) => !repoId || row.repos.includes(repoId));
+
+    if (values.json) {
+      print(JSON.stringify(shown, null, 2));
+      return 0;
+    }
+    if (shown.length === 0) {
+      const none = summary.enabled ? "還沒有任何主題。" : `還沒有任何主題：自動摘要沒開。要開就跑 ${dm()} setup --summary on（在背景用你的 Claude 額度，對話遮過機密後會送給 Anthropic）`;
+      print(rows.length === 0 ? none : "沒有符合的主題。");
+      return 0;
+    }
+    for (const row of shown) {
+      print(`${localDay(row.ts)}  ${row.id}  ${row.title}`);
+      print(`            ${row.summaries} 則摘要${row.repos.length > 0 ? ` · ${row.repos.join(", ")}` : ""}`);
+    }
     return 0;
   } finally {
     db.close();
@@ -681,16 +503,15 @@ async function runRecords(args: string[]): Promise<number> {
     options: { here: { type: "boolean" }, repo: { type: "string" }, type: { type: "string" }, json: { type: "boolean" } },
   });
   const { renamed } = await loadConfig();
-  const repoId = currentRepoId(values.repo ?? (values.here ? repoIdFromDir(process.cwd()) : null), renamed);
+  const repoId = currentRepoId(repoAsked(values), renamed);
 
   const db = openDb();
   try {
-    const rows = db.query("select id, type, title, repos, status, supersedes, created_at from record order by created_at desc").all() as {
+    const rows = db.query("select id, type, title, repos, supersedes, created_at from record order by created_at desc").all() as {
       id: string;
       type: string;
       title: string;
       repos: string;
-      status: string;
       supersedes: string | null;
       created_at: string;
     }[];
@@ -698,23 +519,24 @@ async function runRecords(args: string[]): Promise<number> {
     const shown = rows
       .map((row) => ({
         ...row,
-        repos: [...new Set((JSON.parse(row.repos) as string[]).map((id) => renamed[id] ?? id))],
+        repos: currentRepoIds(row.repos, renamed),
         supersededBy: newer.get(row.id) ?? null,
       }))
       .filter((row) => (!repoId || row.repos.includes(repoId)) && (!values.type || row.type === values.type));
 
     if (values.json) {
-      console.log(JSON.stringify(shown, null, 2));
+      print(JSON.stringify(shown, null, 2));
       return 0;
     }
     if (shown.length === 0) {
-      console.log(rows.length === 0 ? "還沒有任何卡片。" : "沒有符合的卡片。");
+      const types = values.type ? `現有的類型：${[...new Set(rows.map((row) => row.type))].join("、")}。` : "";
+      print(rows.length === 0 ? "還沒有任何卡片。" : `沒有符合的卡片。${types}`);
       return 0;
     }
     for (const row of shown) {
-      console.log(`${localDay(row.created_at)}  ${row.type.padEnd(8)} ${row.id}  ${row.title}`);
-      const notes = [row.repos.join(", ") || "不在任何 repo", row.status, row.supersededBy ? `已被 ${row.supersededBy} 取代` : null];
-      console.log(`            ${notes.filter(Boolean).join(" · ")}`);
+      print(`${localDay(row.created_at)}  ${row.type.padEnd(8)} ${row.id}  ${row.title}`);
+      const notes = [row.repos.join(", ") || "不在任何 repo", row.supersededBy ? `已被 ${row.supersededBy} 取代` : null];
+      print(`            ${notes.filter(Boolean).join(" · ")}`);
     }
     return 0;
   } finally {
@@ -722,79 +544,183 @@ async function runRecords(args: string[]): Promise<number> {
   }
 }
 
-function runSession(args: string[]): number {
+async function runSession(args: string[]): Promise<number> {
   const ref = args[0];
-  if (!ref) {
-    console.error("session needs a session id or a turn ref");
-    return 2;
-  }
+  if (!ref) throw new UsageError("session needs a session id or the ref of a message in it");
+  const { renamed } = await loadConfig();
   const db = openDb();
-  const text = readSession(db, ref);
+  const text = readSession(db, ref, renamed);
   db.close();
   if (text === null) {
     console.error(`找不到這個對話：${ref}`);
     return 1;
   }
-  console.log(text);
+  print(text);
   return 0;
 }
 
-const [command, ...rest] = process.argv.slice(2);
-switch (command) {
-  case "setup":
-    process.exit(await setup(rest));
-  case "init":
-    process.exit(await init());
-  case "archive":
-    process.exit(await archive(rest));
-  case "sweep":
-    process.exit(await sweepAll());
-  case "search":
-    process.exit(await runSearch(rest));
-  case "get":
-    process.exit(runGet(rest));
-  case "session":
-    process.exit(runSession(rest));
-  case "records":
-    process.exit(await runRecords(rest));
-  case "forget":
-    process.exit(await runForget(rest));
-  case "redact":
-    process.exit(runRedact(rest));
-  case "record":
-    process.exit(await addRecordFromStdin());
-  case "eval":
-    process.exit(await runEvalFile(rest));
-  case "init-repo":
-    process.exit(await runInitRepo(rest));
-  case "sync":
-    process.exit(await runSync(rest));
-  case "ingest-start":
-    process.exit(await runIngestStart(rest));
-  case "export":
-    process.exit(await runExport(rest));
-  case "ingest-discard":
-    process.exit(await runIngestDiscard(rest));
-  case "index-docs":
-    process.exit(await runIndexDocs(rest));
-  case "repos":
-    process.exit(await runRepos(rest));
-  case "entities":
-    process.exit(await runEntities(rest));
-  case "lint":
-    process.exit(await runLint(rest));
-  case "stale":
-    process.exit(await runStale(rest));
-  case "review":
-    process.exit(await runReview(rest));
-  case "publish":
-    process.exit(await runPublish(rest));
-  case undefined:
-  case "-h":
-  case "--help":
-    console.log(USAGE);
-    process.exit(0);
-  default:
-    console.error(`Unknown command: ${command}\n\n${USAGE}`);
-    process.exit(2);
+interface Command {
+  args?: string;
+  about: string;
+  /** Shown by `<command> --help`. */
+  options?: string[];
+  run: (args: string[]) => number | Promise<number>;
 }
+
+const JSON_OPTION = "--json                  the same as JSON";
+const ONLY_REPO_OPTIONS = ["--repo <owner/name>     only this repo", "--here                  only the repo you are in"];
+const PREVIEW = "--yes                   do it; without this it only shows what would happen";
+
+/** Every command, grouped the way README lists them. Usage, `--help` and dispatch all read this. */
+const GROUPS: { title: string; commands: Record<string, Command> }[] = [
+  {
+    title: "Start here",
+    commands: {
+      setup: {
+        about: "Set everything up and check it; safe to run again",
+        options: [
+          "--summary on|off        automatic summaries: uses your Claude quota and sends conversations to Anthropic",
+          "--skip-sweep            do not collect conversations now",
+        ],
+        run: setup,
+      },
+    },
+  },
+  {
+    title: "Look things up",
+    commands: {
+      search: {
+        args: "<words>",
+        about: "Keyword search, best first, each hit with its date and repo",
+        options: [
+          `--kind <kind>           only this kind: ${KINDS.join(", ")} (can be repeated)`,
+          "--repo <owner/name>     put this repo's hits first; the others still show",
+          "--here                  the same, for the repo you are in",
+          "--since, --until <day>  YYYY-MM-DD, both days included",
+          "--limit <n>             how many hits, 10 by default",
+          JSON_OPTION,
+        ],
+        run: runSearch,
+      },
+      get: {
+        args: "<kind> <ref>",
+        about: "Print one hit in full; for a turn, the question and the reply around it (session prints all of a long one)",
+        options: [`<kind>                  ${KINDS.join(", ")}`],
+        run: runGet,
+      },
+      session: { args: "<id|ref>", about: "Print a whole conversation, oldest first", run: runSession },
+      topics: { about: "List the topics, newest first; read one with get topic <id>", options: [...ONLY_REPO_OPTIONS, JSON_OPTION], run: runTopics },
+      records: {
+        about: "List the saved cards, newest first; read one with get record <id>",
+        options: [...ONLY_REPO_OPTIONS, "--type <type>           decision, note, or any other type a card has", JSON_OPTION],
+        run: runRecords,
+      },
+      entities: {
+        about: "Which tables, APIs and queues the cards mention, and which repos read or write them",
+        options: ["--product <name>        only this product", JSON_OPTION],
+        run: runEntities,
+      },
+    },
+  },
+  {
+    title: "Manage what is stored",
+    commands: {
+      summarize: {
+        about: "Summarize conversations that have no summary yet; previews first",
+        options: [
+          "--since <day>           YYYY-MM-DD; the last 7 days by default",
+          "--session <id|ref>      only this conversation, however old",
+          "--again                 also what already has a summary: write it again",
+          PREVIEW,
+        ],
+        run: runSummarize,
+      },
+      forget: {
+        about: "Delete messages, and the summaries made from them, or one card; previews first",
+        options: [
+          "--session <id|ref>      a whole conversation",
+          "--turn <ref>            one message",
+          "--cwd <dir>             everything said in this directory and below",
+          "--before <day>          everything before YYYY-MM-DD",
+          "--excluded              what came from directories [capture] exclude leaves out",
+          "--commands              shell commands run with ! and their output, and what Codex adds (AGENTS.md)",
+          "--record <id>           one card; not combined with the others",
+          PREVIEW,
+        ],
+        run: runForget,
+      },
+      redact: { about: "Mask secrets in what was stored before masking covered them; previews first", options: [PREVIEW], run: runRedact },
+      sweep: {
+        about: "Collect whatever is missing from every transcript of both tools",
+        options: ["--again                 read them all from the start, for what an earlier version missed; brings back what 0.12 deleted"],
+        run: sweepAll,
+      },
+      eval: {
+        args: "<file.yaml>",
+        about: "Measure how well search finds the answers in a case file",
+        options: ["--suggest               print candidate cases drawn from the memory", "--limit <n>             how many hits count, 5 by default", JSON_OPTION],
+        run: runEvalFile,
+      },
+    },
+  },
+  {
+    title: "Used by the mem-save skill",
+    commands: {
+      record: {
+        about: "Save one card; reads its JSON from stdin",
+        options: [
+          "type, title, body       required; type is decision, note, feature, runbook or your own word",
+          "product, branch         text",
+          ...CARD_LISTS.map(([name, , example]) => `${name.padEnd(23)} ${example}`),
+          "supersedes              the id of the card this one replaces",
+        ],
+        run: addRecordFromStdin,
+      },
+    },
+  },
+];
+
+function usage(): string {
+  const groups = GROUPS.map(({ title, commands }) => {
+    const lines = Object.entries(commands).map(([name, { args = "", about }]) => `  ${`${name} ${args}`.padEnd(21)} ${about}`);
+    return `${title}\n${lines.join("\n")}`;
+  });
+  return `Usage: dm <command>, or dev-memory <command>\n\n${groups.join("\n\n")}\n\ndm <command> --help lists its options.`;
+}
+
+function commandUsage(name: string, { args, about, options = [] }: Command): string {
+  const head = ["Usage: dm", name, args, options.some((option) => option.startsWith("--")) && "[options]"].filter(Boolean).join(" ");
+  return [head, about, ...(options.length > 0 ? ["", ...options.map((option) => `  ${option}`)] : [])].join("\n");
+}
+
+async function main([name, ...args]: string[]): Promise<number> {
+  if (name === undefined || ["help", "--help", "-h"].includes(name)) {
+    print(usage());
+    return 0;
+  }
+  const command = GROUPS.map(({ commands }) => commands).find((commands) => Object.hasOwn(commands, name))?.[name];
+  if (!command) {
+    console.error(`Unknown command: ${name}\n\n${usage()}`);
+    return 2;
+  }
+  if (args.includes("--help") || args.includes("-h")) {
+    print(commandUsage(name, command));
+    return 0;
+  }
+  try {
+    return await command.run(args);
+  } catch (error) {
+    const known = error instanceof SetupError ? error : databaseTrouble(error);
+    if (known) {
+      console.error(known.message);
+      return 1;
+    }
+    const typed = error instanceof UsageError || String((error as { code?: unknown }).code).startsWith("ERR_PARSE_ARGS");
+    if (!typed) throw error;
+    console.error(`${(error as Error).message}\n\n${commandUsage(name, command)}`);
+    return 2;
+  }
+}
+
+returnToStart();
+process.exit(await main(process.argv.slice(2)));

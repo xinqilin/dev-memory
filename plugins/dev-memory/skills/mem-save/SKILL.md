@@ -5,7 +5,7 @@ description: Save a decision from this conversation into the development memory.
 
 # Save a development memory
 
-Records are what you, or your team, read six months from now. A record without the reason is close to useless.
+A record, or card (卡片), is what the user and you read six months from now. Without the reason it is close to useless.
 
 ## 1. Draft the record
 
@@ -35,28 +35,23 @@ Print the draft and ask for corrections. Never save a record the user has not se
 Pipe the JSON into the CLI from the repository you are working in, so the repo and branch are picked up:
 
 ```bash
-cat <<'JSON' | bun "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" record
+cat <<'JSON' | ~/.dev-memory/bin/dm record
 {
   "type": "decision",
   "title": "匯出報表改成單筆失敗不中斷",
   "body": "原因：整批 rollback 會讓已完成的匯出重跑\n決定：失敗的列寫進 failedRows，整批繼續，最後回報\n放棄：維持整批 rollback",
   "product": "billing",
-  "entities": [{"kind": "table", "name": "export_job"}],
+  "entities": [{"kind": "table", "name": "export_job", "access": "write"}],
   "files": [{"repo": "example-org/example-repo", "path": "src/export/Runner.java"}]
 }
 JSON
 ```
 
-`type`, `title` and `body` are required; everything else is optional. `author`, `repos`, `branch` and the timestamp are filled in automatically. Saving the same title and body twice is a no-op, so it is safe to retry.
-
-`repos` also decides whether the card can ever reach the team repo: only cards saved in a code repo that
-the team repo's `repos.yaml` lists are submitted. When saving from somewhere else a card that belongs to
-that team, set `repos` explicitly.
+`type`, `title` and `body` are required; everything else is optional. The card is also found by the names in `entities`, `files` and `commits`. `access` is `read` or `write`, for what this repo does to that table, API or queue; leave it out when the conversation does not say. `author`, `repos`, `branch` and the timestamp are filled in automatically; when saving from somewhere other than the repo the decision is about, set `repos` yourself. Saving the same title and body twice is a no-op, so it is safe to retry.
 
 ## 4. Confirm
 
-Show the returned id, and tell the user where the record lives in the words the CLI's last line uses:
-local until it is submitted to the memory repo, or, in personal mode, only on this machine.
+Show the returned id. The record is kept only on this machine, and is found by searching from now on.
 
 ## Collecting a whole session
 
@@ -75,18 +70,15 @@ Never invent a reason the conversation does not contain: write 待補 and let th
 ## Filing an answer back
 
 The same flow works for a question you just answered from the memory. If the answer took real
-digging — you pieced it together from several records or from raw conversation — and no document
-already says it, offer to save it as a `note`:
+digging — you pieced it together from several records or from raw conversation — offer to save it as a `note`:
 
 - **title**: the question, in the words someone would ask it again
 - **body**: the answer, then where it came from (record ids, files, commits)
 
-Do not file answers that only restate an existing document, and do not file anything the user did
-not agree to. A note is raw material, not a document: the next document written on that subject
-draws on it. Never offer to turn one answer into a document of its own.
+Do not file answers that only restate one existing record or topic, and do not file anything the user
+did not agree to.
 
 ## Notes
 
-- Search before saving (`memory_search`, or `bun "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" search <words>`): if a record already covers this, update the story in a new record and mention which one it supersedes with `"supersedes": "<id>"`.
+- Search before saving (`memory_search`, or `~/.dev-memory/bin/dm search <words>`): if a record already covers this, update the story in a new record and mention which one it supersedes with `"supersedes": "<id>"`.
 - Secrets, credentials and personal data never belong in a record.
-- Nothing here pushes to git. Submitting records to the team repo is a separate, explicit step the user runs.

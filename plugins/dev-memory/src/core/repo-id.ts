@@ -31,20 +31,14 @@ export function repoIdFromDir(dir: string): string | null {
   return normalizeRemote(result.stdout);
 }
 
-/** The name a repo has now: an old name listed under config.toml [renamed] becomes the one it maps to. */
+/** The name a repo has now: an old name listed under config.toml [renamed] becomes the one it maps to. However it was typed, it is lowercase. */
 export function currentRepoId(id: string | null, renamed: Record<string, string>): string | null {
-  return id ? (renamed[id] ?? id) : null;
+  const name = id?.toLowerCase();
+  return name ? (renamed[name] ?? name) : null;
 }
 
-// Accepts one line of a Codex rollout JSONL; only the session_meta line carries git info.
-export function repoIdFromCodexSessionMeta(line: string): string | null {
-  let entry: any;
-  try {
-    entry = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (entry?.type !== "session_meta") return null;
-  const url = entry.payload?.git?.repository_url;
-  return typeof url === "string" ? normalizeRemote(url) : null;
+/** The repos of a card or a topic, as stored: by the names they have now, each once. 0.12 took cards with anything in that list. */
+export function currentRepoIds(stored: string, renamed: Record<string, string>): string[] {
+  const ids = (JSON.parse(stored) as unknown[]).filter((id) => typeof id === "string");
+  return [...new Set(ids.map((id) => currentRepoId(id, renamed)!))];
 }

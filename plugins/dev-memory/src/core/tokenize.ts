@@ -33,22 +33,24 @@ export function identifierParts(word: string): string[] {
     .map((p) => p.toLowerCase());
 }
 
-/** The query as a human reads it: CJK runs and words, not the bigrams used for matching. */
-export function queryTerms(query: string): string[] {
-  return [...segments(query)].map((segment) => segment.text);
+/** What of a query can be seen in a text it matches, in lower case: its words, its CJK runs, and the bigrams of those. */
+export function visibleTerms(query: string): string[] {
+  const terms = [...segments(query)].flatMap(({ kind, text }) => (kind === "cjk" ? [text, ...bigrams(text)] : [text]));
+  const longer = terms.filter((term) => term.length > 1); // as in buildSearchQuery, a lone character counts only when it is all there is
+  return [...new Set((longer.length > 0 ? longer : terms).map((term) => term.toLowerCase()))];
 }
 
 export function tokenizeForIndex(text: string): string {
   const tokens: string[] = [];
   for (const seg of segments(text)) {
     if (seg.kind === "cjk") {
-      tokens.push(...bigrams(seg.text));
+      tokens.push(bigrams(seg.text).join(" ")); // joined, not spread: a pasted text of a million characters is too many arguments
       // Unigrams too, so a one-character query finds a character that ends a run ("搭公車" for
       // "車"): with bigrams alone it is never the start of any token, and a prefix query misses it.
       // They go in their own block after the bigrams, never interleaved — a phrase query is a run
       // of bigrams and only matches when those bigrams are adjacent in the token stream.
       const chars = Array.from(seg.text);
-      if (chars.length > 1) tokens.push(...chars);
+      if (chars.length > 1) tokens.push(chars.join(" "));
       continue;
     }
     const full = seg.text.toLowerCase();
@@ -59,26 +61,8 @@ export function tokenizeForIndex(text: string): string {
   return tokens.join(" ");
 }
 
-// Strict: every term must match (FTS5 implicit AND) and a CJK run becomes a phrase of its
-// bigrams, which forces adjacency. So "例外處理" matches exactly that substring — the property the
-// tokenizer was built for. Use this when substring semantics matter.
-// Known limitation: a single CJK character only matches as a bigram prefix.
-export function buildMatchQuery(query: string): string | null {
-  const terms: string[] = [];
-  for (const seg of segments(query)) {
-    if (seg.kind === "word") {
-      terms.push(`"${seg.text.toLowerCase()}"`);
-    } else if (Array.from(seg.text).length === 1) {
-      terms.push(`"${seg.text}"*`);
-    } else {
-      terms.push(`"${bigrams(seg.text).join(" ")}"`);
-    }
-  }
-  return terms.length ? terms.join(" ") : null;
-}
-
-// Loose, for actual searching. A question asked months later is one long CJK run that never
-// appears verbatim in the memory, so strict matching returns nothing (measured: 0% recall).
+// A question asked months later is one long CJK run that never appears verbatim in the memory, so
+// asking for every term returns nothing (measured: 0% recall).
 // Each run therefore contributes both the exact phrase and its individual bigrams, all OR-ed;
 // bm25 then puts the documents that matched more of them first.
 export function buildSearchQuery(query: string): string | null {

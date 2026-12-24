@@ -16,6 +16,9 @@ node_modules/
 # except the synthetic fixtures, which contain no real conversation
 !plugins/dev-memory/test/fixtures/**/*.jsonl
 
+# Someone's own search questions, which quote their memory
+plugins/dev-memory/eval/queries.yaml
+
 # Secrets
 .env*
 

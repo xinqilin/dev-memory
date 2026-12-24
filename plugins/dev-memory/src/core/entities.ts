@@ -5,6 +5,7 @@
 // This only reports what the records actually say. Whether a repo reads or writes is something
 // the author states in the record; it is never guessed here.
 import type { Database } from "bun:sqlite";
+import { currentRepoIds } from "./repo-id";
 
 export type EntityKind = "table" | "api" | "queue" | "external" | string;
 
@@ -17,21 +18,11 @@ export interface EntityUse {
 export interface EntitySummary {
   kind: EntityKind;
   name: string;
-  slug: string;
   uses: EntityUse[];
   recordIds: string[];
   lastSeen: string;
   writers: string[];
   readers: string[];
-}
-
-// Underscores survive: an entity name is usually an identifier (export_job), and the page file
-// should read like the thing it describes.
-export function entitySlug(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9_一-鿿]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }
 
 interface RecordRow {
@@ -41,7 +32,7 @@ interface RecordRow {
   created_at: string;
 }
 
-export function entityIndex(db: Database, options: { product?: string } = {}): EntitySummary[] {
+export function entityIndex(db: Database, options: { product?: string; renamed?: Record<string, string> } = {}): EntitySummary[] {
   const rows = (
     options.product
       ? db.query("select id, repos, entities, created_at from record where product = ? order by created_at").all(options.product)
@@ -55,7 +46,7 @@ export function entityIndex(db: Database, options: { product?: string } = {}): E
     let repos: string[];
     try {
       entities = JSON.parse(row.entities);
-      repos = JSON.parse(row.repos);
+      repos = currentRepoIds(row.repos, options.renamed ?? {});
     } catch {
       continue; // a malformed row must not break the whole index
     }
@@ -67,7 +58,7 @@ export function entityIndex(db: Database, options: { product?: string } = {}): E
       const key = `${kind}:${entity.name}`;
       const summary =
         found.get(key) ??
-        ({ kind, name: entity.name, slug: entitySlug(entity.name), uses: [], recordIds: [], lastSeen: row.created_at, writers: [], readers: [] } as EntitySummary);
+        ({ kind, name: entity.name, uses: [], recordIds: [], lastSeen: row.created_at, writers: [], readers: [] } as EntitySummary);
 
       const access = entity.access === "read" || entity.access === "write" ? entity.access : "unknown";
       for (const repo of repos.length > 0 ? repos : ["(不在 git 裡)"]) {
@@ -82,15 +73,4 @@ export function entityIndex(db: Database, options: { product?: string } = {}): E
   }
 
   return [...found.values()].sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind.localeCompare(b.kind)));
-}
-
-/**
- * Which entities no document mentions. A table is covered by the document of the flow that uses
- * it, not by a page of its own, so the test is whether any document talks about it at all.
- */
-export function missingEntityPages(db: Database, entities: EntitySummary[]): EntitySummary[] {
-  const bodies = (db.query("select body from page where status is not 'superseded'").all() as { body: string }[]).map((row) =>
-    row.body.toLowerCase(),
-  );
-  return entities.filter((entity) => !bodies.some((body) => body.includes(entity.name.toLowerCase())));
 }

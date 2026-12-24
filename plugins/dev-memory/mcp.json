@@ -3,8 +3,8 @@
   "mcpServers": {
     "dev-memory": {
       "type": "stdio",
-      "command": "bun",
-      "args": ["${PLUGIN_ROOT}/dist/mcp-server.js"]
+      "command": "sh",
+      "args": ["-c", "export DEV_MEMORY_CWD=\"$PWD\"; cd \"$0/\" && exec bun dist/mcp-server.js", "${PLUGIN_ROOT}"]
     }
   }
 }

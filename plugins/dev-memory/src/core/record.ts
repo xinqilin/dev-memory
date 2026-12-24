@@ -1,10 +1,9 @@
-// Records are the unit that gets committed to the memory repo. Locally they are just rows;
-// `status` tracks how far they have travelled: local -> submitted -> merged.
+// Cards: a decision or a note the user said yes to. The only thing in the memory a person has checked.
 import type { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
-import type { Host } from "../adapters/types";
+import { addToIndex } from "./fts";
 import { repoIdFromDir } from "./repo-id";
-import { tokenizeForIndex } from "./tokenize";
+import { redactJson, redactSecrets } from "./secrets";
 
 export interface RecordInput {
   type: string; // decision | feature | runbook | ...
@@ -22,7 +21,6 @@ export interface RecordInput {
 export interface StoredRecord extends Required<Omit<RecordInput, "product" | "branch" | "supersedes">> {
   id: string;
   author: string;
-  host: Host;
   product: string | null;
   branch: string | null;
   supersedes: string | null;
@@ -32,7 +30,7 @@ export interface StoredRecord extends Required<Omit<RecordInput, "product" | "br
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/** ULID: sortable by time, unique enough across machines, and safe in a filename. */
+/** ULID: sortable by time, and unique without asking the database. */
 export function ulid(now = Date.now()): string {
   let time = "";
   for (let i = 9; i >= 0; i--) {
@@ -42,9 +40,10 @@ export function ulid(now = Date.now()): string {
   return time + Array.from(random.slice(0, 16), (byte) => CROCKFORD[byte % 32]).join("");
 }
 
+/** Of what is stored, so saving the same card twice is noticed even when part of it is masked. */
 export function contentHash(input: RecordInput): string {
   const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(`${input.type}\n${input.title}\n${input.body}`);
+  hasher.update(`${input.type}\n${redactSecrets(input.title)}\n${redactSecrets(input.body)}`);
   return `sha256:${hasher.digest("hex")}`;
 }
 
@@ -60,20 +59,19 @@ function gitBranch(cwd: string): string | null {
 }
 
 export interface AddRecordOptions {
-  host?: Host;
   cwd?: string;
   now?: Date;
 }
 
-export function addRecord(db: Database, input: RecordInput, options: AddRecordOptions = {}): StoredRecord {
+export function addRecord(db: Database, given: RecordInput, options: AddRecordOptions = {}): StoredRecord {
+  const input: RecordInput = JSON.parse(redactJson(JSON.stringify(given)));
   const cwd = options.cwd ?? process.cwd();
   const repoId = repoIdFromDir(cwd);
   const record: StoredRecord = {
     id: ulid(options.now?.getTime()),
     author: gitAuthor(cwd),
-    host: options.host ?? (process.env.PLUGIN_ROOT ? "codex" : "claude-code"),
     product: input.product ?? null,
-    repos: input.repos ?? (repoId ? [repoId] : []),
+    repos: (input.repos ?? (repoId ? [repoId] : [])).map((repo) => repo.toLowerCase()),
     branch: input.branch ?? gitBranch(cwd),
     type: input.type,
     title: input.title,
@@ -88,12 +86,11 @@ export function addRecord(db: Database, input: RecordInput, options: AddRecordOp
 
   db.transaction(() => {
     db.run(
-      `insert into record (id, author, host, product, repos, branch, type, title, body, entities, files, commits, supersedes, content_hash, status, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local', ?)`,
+      `insert into record (id, author, product, repos, branch, type, title, body, entities, files, commits, supersedes, content_hash, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         record.id,
         record.author,
-        record.host,
         record.product,
         JSON.stringify(record.repos),
         record.branch,
@@ -108,10 +105,7 @@ export function addRecord(db: Database, input: RecordInput, options: AddRecordOp
         record.createdAt,
       ],
     );
-    db.run("insert into fts (body, kind, ref) values (?, 'record', ?)", [
-      tokenizeForIndex(`${record.title}\n${record.body}`),
-      record.id,
-    ]);
+    addToIndex(db, "record", [record.id]);
   })();
 
   return record;

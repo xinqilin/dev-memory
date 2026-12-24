@@ -1,0 +1,1629 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>dev-memory 完整圖解</title>
+<meta name="description" content="你跟 Claude Code、Codex 的對話自動存成本機記憶，中文也搜得到。想打開的話，還會在背景整理成摘要跟主題，半年後問「那件事做到哪了」也有答案。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="dev-memory">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="dev-memory 完整圖解：給中文開發者的長期記憶">
+<meta property="og:description" content="你跟 Claude Code、Codex 的對話自動存成本機記憶，中文也搜得到。想打開的話，還會在背景整理成摘要跟主題，半年後問「那件事做到哪了」也有答案。">
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+  :root {
+    --bg: #F1F4F8;
+    --paper: #FFFFFF;
+    --soft: #E2E9F3;
+    --ink: #1B2433;
+    --muted: #5A6577;
+    --line: #C3CDDA;
+    --card: #FFDE85;
+    --card-edge: #D9B34A;
+    --card-ink: #3A2E05;
+    --accent: #2F5CE0;
+    --ok: #1F8F63;
+    --warn: #D24B3B;
+    --f-hand: "LXGW WenKai TC", "Kaiti TC", "BiauKai", "PingFang TC", serif;
+    --f-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0F151E;
+      --paper: #18212D;
+      --soft: #1F2B3A;
+      --ink: #E6ECF4;
+      --muted: #9AA6B7;
+      --line: #354457;
+      --card: #EDCB63;
+      --card-edge: #B8962F;
+      --accent: #7E9DFF;
+      --ok: #49C08D;
+      --warn: #FF7B6B;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0F151E;
+    --paper: #18212D;
+    --soft: #1F2B3A;
+    --ink: #E6ECF4;
+    --muted: #9AA6B7;
+    --line: #354457;
+    --card: #EDCB63;
+    --card-edge: #B8962F;
+    --accent: #7E9DFF;
+    --ok: #49C08D;
+    --warn: #FF7B6B;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 17px;
+    line-height: 1.7;
+  }
+  .wrap {
+    max-width: 980px;
+    margin: 0 auto;
+    padding-inline: 20px;
+    padding-block: 40px 64px;
+    display: grid;
+    gap: 64px;
+  }
+
+  header { display: grid; gap: 14px; }
+  .kicker { font-size: 13px; letter-spacing: .12em; color: var(--muted); }
+  h1, h2, h3 { font-family: var(--f-hand); font-weight: 700; margin: 0; text-wrap: balance; }
+  h1 { font-size: clamp(34px, 6vw, 52px); line-height: 1.2; }
+  h2 { font-size: 30px; }
+  h3 { font-size: 26px; line-height: 1.3; }
+  p { margin: 0; }
+  .lead { font-size: 19px; color: var(--muted); max-width: 38rem; }
+
+  code {
+    font-family: var(--f-mono);
+    font-size: .84em;
+    background: var(--soft);
+    padding: 1px 7px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  section { display: grid; gap: 28px; }
+
+  /* route strip: the whole trip at a glance */
+  .route {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 6px;
+    margin-top: 8px;
+  }
+  .stop {
+    font-family: var(--f-hand);
+    font-size: 19px;
+    background: var(--paper);
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 14px;
+  }
+  .stop.gate { border-color: var(--accent); color: var(--accent); }
+  .stop.opt { border-style: dashed; }
+  .to { color: var(--muted); font-size: 15px; }
+  .legend { font-size: 14px; color: var(--muted); }
+  .legend b { color: var(--accent); font-weight: 500; }
+
+  .journey { display: grid; gap: 40px; }
+  .step {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 32px;
+    align-items: center;
+  }
+  .step:nth-child(even) .pic { order: 2; }
+  .pic { background: var(--soft); border-radius: 18px; padding: 18px; }
+  .pic svg { display: block; width: 100%; height: auto; }
+  .say { display: grid; gap: 10px; max-width: 30rem; }
+  .num { font-family: var(--f-hand); font-size: 20px; color: var(--accent); font-weight: 700; }
+  .num em { font-style: normal; color: var(--ink); background: var(--card); border-radius: 6px; padding: 0 8px; margin-left: 6px; font-size: 17px; color: var(--card-ink); }
+
+  .blocks { display: grid; gap: 16px; padding: 4px 2px; }
+  .brow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .brow-label { width: 100%; font-size: 14px; color: var(--muted); }
+  .blk {
+    font-family: var(--f-hand);
+    font-size: 22px;
+    background: var(--card);
+    color: var(--card-ink);
+    border: 2px solid var(--card-edge);
+    border-radius: 8px;
+    padding: 2px 10px;
+  }
+  .blk.mono { font-family: var(--f-mono); font-size: 15px; padding: 5px 10px; }
+  .blk.hit { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+  .verdict { font-weight: 700; font-size: 15px; color: var(--ok); }
+
+  .ideas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 28px; }
+  .idea { display: grid; gap: 12px; align-content: start; }
+  .idea p { color: var(--muted); }
+
+  .checks { display: grid; gap: 0; border-top: 2px dashed var(--line); }
+  .check {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    padding-block: 14px;
+    border-bottom: 2px dashed var(--line);
+  }
+  .check span { font-size: 17px; }
+  .check small { display: block; color: var(--muted); font-size: 14px; }
+  .chip {
+    font-size: 13px;
+    font-weight: 500;
+    padding: 2px 12px;
+    border-radius: 999px;
+    border: 1.5px solid currentColor;
+    white-space: nowrap;
+  }
+  .chip.done { color: var(--ok); }
+  .chip.wait { color: var(--warn); border-style: dashed; }
+
+  .flow {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+  .flow th, .flow td {
+    border-bottom: 1px solid var(--line);
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .flow th { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .flow td:first-child { font-family: var(--f-hand); font-size: 18px; white-space: nowrap; }
+  .flow code { white-space: nowrap; }
+  .flow-wrap { overflow-x: auto; }
+  .note {
+    border-left: 3px solid var(--accent);
+    padding: 4px 0 4px 14px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  footer { color: var(--muted); font-size: 14px; display: grid; gap: 8px; }
+  a { color: var(--accent); }
+  .mores { display: flex; flex-wrap: wrap; gap: 10px; }
+  .more {
+    font-size: 15px;
+    border: 1.5px dashed var(--line);
+    border-radius: 999px;
+    padding: 4px 14px;
+    text-decoration: none;
+  }
+
+  .skip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    border-top: 2px dashed var(--line);
+    padding-top: 24px;
+  }
+  .skip div { display: grid; gap: 4px; align-content: start; }
+  .skip b { font-family: var(--f-hand); font-size: 22px; text-decoration: line-through; text-decoration-color: var(--warn); text-decoration-thickness: 2px; }
+  .skip span { color: var(--muted); font-size: 15px; }
+
+  .kit-group { display: grid; gap: 14px; }
+  .kit-title { font-size: 21px; color: var(--muted); }
+  .kit {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 14px;
+  }
+  .tool {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 14px;
+    row-gap: 4px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .tool svg { grid-row: 1 / span 3; width: 48px; height: 48px; }
+  .tool b { font-family: var(--f-hand); font-size: 20px; line-height: 1.3; }
+  .tool span { font-size: 15px; color: var(--muted); line-height: 1.6; }
+  .tool .tag {
+    grid-column: 2;
+    justify-self: start;
+    align-self: end;
+    margin-top: 8px;
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 1.5px solid currentColor;
+  }
+  .tag.have { color: var(--muted); }
+  .tag.install { color: var(--accent); }
+  .tag.builtin { color: var(--ok); }
+
+  .blk.long { padding-inline: 18px; }
+  .verdict.no { color: var(--warn); }
+  .verdict.yes { color: var(--ok); }
+
+  /* the manual: what the user actually says and does */
+  .says { display: grid; gap: 12px; }
+  .say-this {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 18px;
+  }
+  .when {
+    font-size: 13px;
+    color: var(--accent);
+    white-space: nowrap;
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    padding: 2px 10px;
+    margin-top: 6px;
+  }
+  .when.rare { color: var(--muted); border-style: dashed; }
+  .say-this q { display: block; font-family: var(--f-hand); font-size: 21px; }
+  .say-this small { display: block; color: var(--muted); font-size: 15px; margin-top: 2px; }
+
+  .callouts { display: grid; gap: 10px; }
+  .callout { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; }
+  .callout b {
+    font-family: var(--f-body);
+    font-size: 13px;
+    color: var(--paper);
+    background: var(--accent);
+    border-radius: 999px;
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+  }
+  .callout span { font-size: 15px; }
+  .callout small { display: block; color: var(--muted); font-size: 14px; }
+  .strike-wrong { text-decoration: line-through; text-decoration-color: var(--warn); text-decoration-thickness: 2px; color: var(--muted); }
+
+  code.cmd {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    padding: 8px 12px;
+    line-height: 1.6;
+  }
+
+  /* svg paint classes */
+  svg .f-paper { fill: var(--paper); }
+  svg .f-bg { fill: var(--bg); }
+  svg .f-soft { fill: var(--soft); }
+  svg .f-card { fill: var(--card); }
+  svg .f-accent { fill: var(--accent); }
+  svg .f-ok { fill: var(--ok); }
+  svg .f-line { fill: var(--line); }
+  svg .f-ink { fill: var(--ink); }
+  svg .f-none { fill: none; }
+  svg .s-ink { stroke: var(--ink); stroke-width: 2.5; }
+  svg .s-line { stroke: var(--line); stroke-width: 2.5; }
+  svg .s-accent { stroke: var(--accent); stroke-width: 3; }
+  svg .s-ok { stroke: var(--ok); stroke-width: 3; }
+  svg .s-warn { stroke: var(--warn); stroke-width: 3; }
+  svg .s-edge { stroke: var(--card-edge); stroke-width: 2.5; }
+  svg .fat { stroke-width: 5; }
+  svg * { stroke-linecap: round; stroke-linejoin: round; }
+  svg .dash { stroke-dasharray: 6 6; }
+  svg .t { font-family: var(--f-hand); fill: var(--ink); }
+  svg .t-mono { font-family: var(--f-mono); }
+  svg .t-card { fill: var(--card-ink); }
+  svg .t-ok { fill: var(--ok); }
+  svg .t-accent { fill: var(--accent); }
+  svg .t-warn { fill: var(--warn); }
+  svg .t-muted { fill: var(--muted); }
+  svg .t-paper { fill: var(--paper); }
+
+  .toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }
+  .toc a { color: var(--accent); }
+  h2 { scroll-margin-top: 24px; }
+
+  @media (max-width: 720px) {
+    .step { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .step:nth-child(even) .pic { order: 0; }
+    .ideas { grid-template-columns: minmax(0, 1fr); }
+    .skip { grid-template-columns: minmax(0, 1fr); }
+    .wrap { gap: 48px; padding-block: 28px 48px; }
+    .wrap, section { grid-template-columns: minmax(0, 1fr); }
+    code { white-space: normal; overflow-wrap: anywhere; }
+    .stop { font-size: 17px; padding: 1px 11px; }
+    .say-this { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .when { justify-self: start; margin-top: 0; }
+  }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="kicker">dev-memory · 完整圖解</div>
+    <h1>給中文開發者的<br>長期記憶</h1>
+    <p class="lead">你跟 Claude Code、Codex 的對話自動存成本機記憶，中文也搜得到。想打開的話，還會在背景整理成摘要跟主題，半年後問「那件事做到哪了」也有答案。一個人用，資料都在你自己的電腦。</p>
+    <div class="route" aria-label="整條路線">
+      <span class="stop">自動存對話</span><span class="to">→</span>
+      <span class="stop">中文搜得到</span><span class="to">→</span>
+      <span class="stop opt">整理成摘要、主題</span><span class="to">→</span>
+      <span class="stop gate">決定存成卡片</span><span class="to">→</span>
+      <span class="stop">問一句就找回來</span>
+    </div>
+    <p class="legend"><b>藍框</b>是要你點頭的；虛線框是選配，預設關著。</p>
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>名詞</th><th>是什麼</th><th>誰寫</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>對話</td>
+            <td>你跟 AI 講過的話，原始素材。一則一則存，搜尋時找到的是其中一則訊息</td>
+            <td>自動收，不用做事</td>
+          </tr>
+          <tr>
+            <td>摘要</td>
+            <td>選配。一段對話在某一天做了什麼、為什麼、踩過的雷</td>
+            <td>AI 自動寫，沒有人看過</td>
+          </tr>
+          <tr>
+            <td>主題</td>
+            <td>選配。同一件事的所有摘要合成一則總覽：<strong>現況、重要決定、踩過的雷</strong></td>
+            <td>AI 自動寫，沒有人看過</td>
+          </tr>
+          <tr>
+            <td>卡片</td>
+            <td>一個決定濃縮成三行：<strong>原因、決定、放棄了什麼</strong></td>
+            <td>AI 起草，你確認</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <nav class="toc" aria-label="目錄">
+      <a href="#why">為什麼要做</a>
+      <a href="#how">它怎麼運作</a>
+      <a href="#you-do">那我到底要做什麼</a>
+      <a href="#example">跑一次給你看</a>
+      <a href="#layers">四層各自負責什麼</a>
+      <a href="#data">資料存在哪、會不會送出去</a>
+      <a href="#search">憑什麼找得到</a>
+      <a href="#ai">哪些步驟會用到 AI</a>
+      <a href="#tech">每個機制用了什麼技術，為什麼</a>
+      <a href="#embedding">為什麼沒有語意搜尋</a>
+      <a href="#borrowed">這個設計借了什麼</a>
+      <a href="#install">先裝好</a>
+      <a href="#not-used">沒有採用的做法</a>
+      <a href="#numbers">實測數字</a>
+    </nav>
+
+    <div class="mores">
+      <a class="more" href="https://github.com/xinqilin/dev-memory">安裝與原始碼 → GitHub</a>
+    </div>
+  </header>
+
+  <section>
+    <h2 id="why">為什麼要做</h2>
+    <div class="ideas">
+      <div class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 170" role="img" aria-label="對話紀錄預設 30 天後被刪掉">
+            <rect class="f-paper s-ink" x="24" y="30" width="116" height="92" rx="6"/>
+            <line class="s-line" x1="38" y1="52" x2="126" y2="52"/>
+            <line class="s-line" x1="38" y1="70" x2="126" y2="70"/>
+            <line class="s-line" x1="38" y1="88" x2="108" y2="88"/>
+            <text class="t t-muted" x="82" y="146" text-anchor="middle" font-size="14">今天的對話</text>
+            <path class="f-none s-warn dash" d="M154 76 H196"/>
+            <polygon class="f-none s-warn" points="192,68 204,76 192,84"/>
+            <text class="t t-warn" x="176" y="62" text-anchor="middle" font-size="13">30 天</text>
+            <rect class="f-none s-line dash" x="218" y="30" width="80" height="92" rx="6"/>
+            <line class="s-warn" x1="234" y1="58" x2="282" y2="94"/>
+            <line class="s-warn" x1="282" y1="58" x2="234" y2="94"/>
+            <text class="t t-muted" x="258" y="146" text-anchor="middle" font-size="14">被清掉</text>
+          </svg>
+        </div>
+        <h3>記憶會蒸發</h3>
+        <p>Claude Code 的對話紀錄預設 30 天就清掉。半年後想問「當初為什麼這樣決定」，沒有人答得出來，只能重新踩一次坑。</p>
+      </div>
+
+      <div class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 170" role="img" aria-label="昨天的對話談好的事，今天的新對話不知道">
+            <rect class="f-paper s-ink" x="22" y="30" width="112" height="84" rx="8"/>
+            <rect class="f-line" x="34" y="44" width="62" height="11" rx="5.5"/>
+            <rect class="f-accent" x="56" y="62" width="66" height="11" rx="5.5" opacity=".45"/>
+            <rect class="f-line" x="34" y="80" width="50" height="11" rx="5.5"/>
+            <text class="t t-muted" x="78" y="142" text-anchor="middle" font-size="14">昨天談好了</text>
+            <path class="f-none s-warn dash" d="M146 72 H172"/>
+            <line class="s-warn" x1="153" y1="62" x2="165" y2="82"/>
+            <line class="s-warn" x1="165" y1="62" x2="153" y2="82"/>
+            <rect class="f-paper s-ink" x="184" y="30" width="112" height="84" rx="8"/>
+            <text class="t t-warn" x="240" y="84" text-anchor="middle" font-size="34">？</text>
+            <text class="t t-muted" x="240" y="142" text-anchor="middle" font-size="14">今天從零開始</text>
+          </svg>
+        </div>
+        <h3>每個新對話都從零開始</h3>
+        <p>昨天談好的做法、否決過的方案，今天開新的 session 就要再講一次。講漏了，AI 會把你否決過的方案再提一遍。</p>
+      </div>
+
+      <div class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 170" role="img" aria-label="一個功能散在三個 repo 裡">
+            <rect class="f-soft s-ink" x="16" y="52" width="80" height="50" rx="4"/>
+            <text class="t t-mono" x="56" y="82" text-anchor="middle" font-size="12">batch</text>
+            <rect class="f-soft s-ink" x="120" y="52" width="80" height="50" rx="4"/>
+            <text class="t t-mono" x="160" y="82" text-anchor="middle" font-size="12">api</text>
+            <rect class="f-soft s-ink" x="224" y="52" width="80" height="50" rx="4"/>
+            <text class="t t-mono" x="264" y="82" text-anchor="middle" font-size="12">frontend</text>
+            <path class="f-none s-line dash" d="M96 77 H120 M200 77 H224"/>
+            <text class="t" x="160" y="34" text-anchor="middle" font-size="16">同一個功能</text>
+            <text class="t t-warn" x="160" y="140" text-anchor="middle" font-size="15">改一邊，另外兩邊沒人知道</text>
+          </svg>
+        </div>
+        <h3>知識散在各個 repo</h3>
+        <p>一個功能橫跨 batch、api、frontend，也橫跨好幾次對話。當時在哪個 repo、哪一天談的，得靠自己記。</p>
+      </div>
+
+      <div class="idea">
+        <div class="pic">
+          <div class="blocks" role="img" aria-label="原本的工具中文搜不到">
+            <div class="brow">
+              <span class="brow-label">SQLite 預設的切法搜「例外」</span>
+              <span class="blk long">找到 3 筆</span>
+              <span class="verdict no">✕ 漏了 9 筆</span>
+            </div>
+            <div class="brow">
+              <span class="brow-label">實際上有</span>
+              <span class="blk long">12 筆</span>
+              <span class="verdict yes">✓ 現在 12 筆全中</span>
+            </div>
+          </div>
+        </div>
+        <h3>搜不到就等於沒有</h3>
+        <p>全文檢索預設的切法不認得中文的詞，搜「例外」只找到 3 筆，實際有 12 筆。找不到的記憶，跟沒記一樣。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="how">它怎麼運作</h2>
+    <div class="journey">
+
+      <div class="step">
+        <div class="pic">
+          <svg viewBox="0 0 240 160" role="img" aria-label="筆電上的對話，每回合自動存進電腦裡的 memory.db">
+            <rect class="f-paper s-ink" x="12" y="28" width="110" height="72" rx="6"/>
+            <rect class="f-line" x="24" y="40" width="58" height="11" rx="5.5"/>
+            <rect class="f-accent" x="48" y="57" width="64" height="11" rx="5.5" opacity=".45"/>
+            <rect class="f-line" x="24" y="74" width="46" height="11" rx="5.5"/>
+            <path class="f-line s-ink" d="M4 100 H130 L120 114 H14 Z"/>
+            <path class="f-none s-accent dash" d="M128 60 C140 48 150 48 156 58"/>
+            <polygon class="f-accent" points="149,58 161,62 152,70"/>
+            <path class="f-soft s-ink" d="M166 40 V104 C166 110 180 114 196 114 C212 114 226 110 226 104 V40"/>
+            <path class="f-none s-ink" d="M166 72 C166 78 180 82 196 82 C212 82 226 78 226 72"/>
+            <ellipse class="f-soft s-ink" cx="196" cy="40" rx="30" ry="9"/>
+            <text class="t t-muted" x="67" y="142" text-anchor="middle" font-size="13">每回合自動存</text>
+            <text class="t t-mono t-muted" x="196" y="140" text-anchor="middle" font-size="10">~/.dev-memory</text>
+          </svg>
+        </div>
+        <div class="say">
+          <div class="num">第 1 步</div>
+          <h3>自動記日記</h3>
+          <p>每講完一回合，對話就存進你電腦裡的 <code>memory.db</code>。<strong>這一步純粹是程式在搬資料，沒有用到 AI。</strong></p>
+          <p class="note">搬的是<strong>對話紀錄檔</strong>：<code>~/.claude/projects/*/*.jsonl</code> 跟 <code>~/.codex/sessions/…/rollout-*.jsonl</code>。這兩個工具本來就會把每個 session 寫成 JSONL，plugin 記住上次讀到哪，只讀<strong>新增的行</strong>。你的設定檔完全沒碰。</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="pic">
+          <div class="blocks">
+            <div class="brow">
+              <span class="brow-label">存進去時，中文兩字一塊＋單字</span>
+              <span class="blk">例外</span><span class="blk">外處</span><span class="blk">處理</span>
+            </div>
+            <div class="brow">
+              <span class="brow-label">查「例外」</span>
+              <span class="blk hit">例外</span>
+              <span class="verdict">找到 12 筆，跟逐字比對一樣多</span>
+            </div>
+            <div class="brow">
+              <span class="brow-label">程式名字整個留著，也拆開</span>
+              <span class="blk mono">invoiceStatus</span><span class="to">→</span>
+              <span class="blk mono">invoice</span><span class="blk mono">status</span>
+            </div>
+          </div>
+        </div>
+        <div class="say">
+          <div class="num">第 2 步</div>
+          <h3>中文也搜得到</h3>
+          <p>中文、英文、程式名字混在一起也找得到。<strong>翻找本身是資料庫在做</strong>，AI 只負責把找到的東西講給你聽。</p>
+          <p class="note">用的是 SQLite 的 FTS5 全文檢索，不是 <code>LIKE</code>：先把詞登記成索引，查的時候直接命中，再照相關度排序。細節在<a href="#search">憑什麼找得到</a>。</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="pic">
+          <svg viewBox="0 0 240 160" role="img" aria-label="三則摘要合成一個主題">
+            <rect class="f-paper s-ink" x="10" y="12" width="92" height="34" rx="5"/>
+            <text class="t" x="56" y="34" text-anchor="middle" font-size="13">週一的摘要</text>
+            <rect class="f-paper s-ink" x="10" y="58" width="92" height="34" rx="5"/>
+            <text class="t" x="56" y="80" text-anchor="middle" font-size="13">週三的摘要</text>
+            <rect class="f-paper s-ink" x="10" y="104" width="92" height="34" rx="5"/>
+            <text class="t" x="56" y="126" text-anchor="middle" font-size="13">下週的摘要</text>
+            <path class="f-none s-accent dash" d="M106 29 C124 36 130 52 138 64 M106 75 H138 M106 121 C124 114 130 98 138 86"/>
+            <polygon class="f-accent" points="136,68 148,75 136,82"/>
+            <rect class="f-card s-edge" x="152" y="42" width="78" height="66" rx="6"/>
+            <text class="t t-card" x="191" y="70" text-anchor="middle" font-size="17" font-weight="700">主題</text>
+            <text class="t t-card" x="191" y="92" text-anchor="middle" font-size="12">發票改版</text>
+          </svg>
+        </div>
+        <div class="say">
+          <div class="num">第 3 步<em>選配</em></div>
+          <h3>整理成摘要跟主題</h3>
+          <p>對話安靜 30 分鐘後，AI 在背景把它整理成一則繁中摘要，再歸進主題。同一件事跨好幾天、好幾個 repo，也會合成<strong>一則總覽</strong>。</p>
+          <p class="note">預設關著，用 <code>dm setup --summary on</code> 打開。它會用你的 Claude 額度，而且<strong>對話內容（遮過機密）會送給 Anthropic</strong>。</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="pic">
+          <svg viewBox="0 0 240 160" role="img" aria-label="三張便條卡：原因、決定、放棄，由你確認">
+            <g transform="rotate(-6 48 62)">
+              <rect class="f-card s-edge" x="16" y="30" width="64" height="64" rx="4"/>
+              <text class="t t-card" x="48" y="69" text-anchor="middle" font-size="18">原因</text>
+            </g>
+            <g transform="rotate(3 120 56)">
+              <rect class="f-card s-edge" x="88" y="24" width="64" height="64" rx="4"/>
+              <text class="t t-card" x="120" y="63" text-anchor="middle" font-size="18">決定</text>
+            </g>
+            <g transform="rotate(-3 192 64)">
+              <rect class="f-card s-edge" x="160" y="32" width="64" height="64" rx="4"/>
+              <text class="t t-card" x="192" y="71" text-anchor="middle" font-size="18">放棄</text>
+            </g>
+            <circle class="f-accent" cx="88" cy="130" r="16"/>
+            <text class="t t-paper" x="88" y="137" text-anchor="middle" font-size="20" font-weight="700">✓</text>
+            <text class="t" x="112" y="136" font-size="16">你刪改</text>
+          </svg>
+        </div>
+        <div class="say">
+          <div class="num">第 4 步<em>你點頭才存</em></div>
+          <h3>挑出重點卡片</h3>
+          <p>做出決定時 AI 會主動提議，把它濃縮成<strong>卡片</strong>：為什麼、決定什麼、放棄了什麼。你看過、改過才存。</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="pic">
+          <svg viewBox="0 0 240 160" role="img" aria-label="你問做到哪了，AI 先翻記憶再回答">
+            <rect class="f-accent" x="66" y="14" width="164" height="36" rx="18"/>
+            <text class="t t-paper" x="148" y="37" text-anchor="middle" font-size="15">發票改版做到哪了？</text>
+            <circle class="f-soft s-ink" cx="28" cy="70" r="13"/>
+            <line class="s-ink" x1="37" y1="80" x2="46" y2="89"/>
+            <text class="t t-muted" x="66" y="78" font-size="13">先翻記憶</text>
+            <rect class="f-paper s-ink" x="10" y="100" width="190" height="48" rx="12"/>
+            <text class="t" x="24" y="120" font-size="13">拋轉改好了，剩退款重跑。</text>
+            <text class="t t-muted" x="24" y="139" font-size="12">主題 · 2026-10-08</text>
+          </svg>
+        </div>
+        <div class="say">
+          <div class="num">第 5 步</div>
+          <h3>問一句就找回來</h3>
+          <p>你問「上次」「之前」「做到哪了」，AI 會先搜記憶，打開整段讀完再回答，並且說明是哪一天、哪個 repo 的事。</p>
+          <p class="note">開 session 時<strong>不會塞一堆舊記憶給你</strong>，只告訴 AI 記憶裡有多少筆、什麼時候該查。問到才搜，不佔你的 context。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="you-do">那我到底要做什麼</h2>
+    <p class="lead">幾乎什麼都不用做。對話自己會存，該存的決定 AI 會來問你。</p>
+
+    <h3>哪些自動、哪些要你點頭</h3>
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th></th><th>誰觸發</th><th>你要做什麼</th><th>為什麼這樣設計</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>存對話</td>
+            <td><strong>完全自動</strong>，每講完一回合</td>
+            <td><strong>什麼都不用做</strong></td>
+            <td>只存在你電腦裡。靠自己記得去存的筆記，最後都不會存</td>
+          </tr>
+          <tr>
+            <td>摘要、主題</td>
+            <td><strong>打開之後自動</strong>，在背景跑</td>
+            <td>決定要不要打開</td>
+            <td>會用到額度，也會把對話送出去，所以要你同意</td>
+          </tr>
+          <tr>
+            <td>卡片</td>
+            <td><strong>AI 主動提議</strong>，但要你點頭</td>
+            <td>說一句「好」，或改一改再存</td>
+            <td>決定的原因只有你說了算，<strong>錯的卡片比沒有卡片更糟</strong></td>
+          </tr>
+          <tr>
+            <td>刪除、補遮</td>
+            <td><strong>只有你能開口</strong></td>
+            <td>先看預覽，再加 <code>--yes</code></td>
+            <td>刪了就回不來</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>你會講的話</h3>
+    <p>用平常講話的方式就好，對應的 skill 自己會被叫起來。想確定叫到某一個，在 Claude Code 打 <code>/dev-memory:mem-save</code>（或 <code>mem-search</code>、<code>mem-setup</code>），在 Codex 打 <code>$</code> 再選。</p>
+
+    <div class="says">
+      <div class="say-this">
+        <span class="when">想知道做到哪</span>
+        <div>
+          <q>發票改版做到哪了？</q>
+          <small>先看那個主題的總覽，再看需要的摘要。要先打開自動摘要；沒開的話，AI 會從原始對話拼出答案。</small>
+        </div>
+      </div>
+
+      <div class="say-this">
+        <span class="when">想查以前怎麼決定的</span>
+        <div>
+          <q>我們之前為什麼改成不中斷？</q>
+          <small>直接問就好。AI 會先翻記憶（主題 → 卡片 → 摘要 → 原始對話），翻不到才去讀程式碼。提到「上週」「十月初」，就只看那段日子。</small>
+        </div>
+      </div>
+
+      <div class="say-this">
+        <span class="when">AI 問你要不要存</span>
+        <div>
+          <q>好，存吧</q>
+          <small><strong>通常是 AI 先開口問。</strong>它起草一張卡片給你看，你說「可以」才存。它沒問但你覺得值得記，就說「把這個決定存起來」。</small>
+        </div>
+      </div>
+
+      <div class="say-this">
+        <span class="when">收工</span>
+        <div>
+          <q>收工，整理這次的決定</q>
+          <small>AI 列出這段對話做過的決定，你挑要留的，它才起草卡片給你看。</small>
+        </div>
+      </div>
+
+      <div class="say-this">
+        <span class="when rare">裝好了，或壞掉了</span>
+        <div>
+          <q>幫我設定 dev-memory</q>
+          <small>逐項檢查，缺什麼直接告訴你要跑哪一行。裝完跑一次，之後只有出問題才用得到。</small>
+        </div>
+      </div>
+    </div>
+
+    <h3>自動的部分是怎麼跑起來的</h3>
+    <p>靠兩個 <strong>hook</strong>——兩個工具都支援的「發生某件事時幫我執行一行指令」機制。裝 plugin 的時候一起註冊，不用你設定。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>hook</th><th>什麼時候跑</th><th>做什麼</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Stop</code></td>
+            <td><strong>每講完一回合</strong>，AI 回答結束的那一刻</td>
+            <td>把這個 session 的對話紀錄檔<strong>新增的部分</strong>讀進 <code>memory.db</code>。這是主要的收集路徑</td>
+          </tr>
+          <tr>
+            <td><code>SessionStart</code></td>
+            <td>每次開新的 session</td>
+            <td>補掃兩個工具的所有對話紀錄，撿回上次漏掉的（當機、強制關掉都會漏），再把「索引裡有什麼、記得先搜記憶」這段話交給 AI</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>三個設計上的細節</h3>
+    <div class="ideas">
+      <div class="idea">
+        <h3>只讀新增的部分</h3>
+        <p>每個對話紀錄檔都記著<strong>上次讀到第幾個 byte</strong>，下次從那裡接著讀，而且<strong>只吃完整的行</strong>——寫到一半的那行留到下次。所以不管跑幾次都不會重複，也不會半筆資料進去。</p>
+        <p class="note">檔案變小就代表被換掉了，游標歸零重讀；同一行存過的不會再存一次。</p>
+      </div>
+      <div class="idea">
+        <h3>壞掉也不會拖垮你</h3>
+        <p>Stop hook 裡所有錯誤都被吞掉、只寫一行進 <code>~/.dev-memory/hook.log</code>，最後一定 <code>exit 0</code>；<code>dm setup</code> 會說最近一次還沒恢復的失敗。<strong>記憶壞掉不該讓你的對話中斷</strong>——它只是個旁邊的東西，不是主線。</p>
+      </div>
+      <div class="idea">
+        <h3>為什麼是 Stop 不是 SessionEnd</h3>
+        <p><code>SessionEnd</code> 只有 1～3 秒，來不及寫完就被砍。<code>Stop</code> 每回合都跑一次，每次只處理一點點，所以永遠來得及——而且你中途關掉視窗也已經存好了。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="example">跑一次給你看</h2>
+    <p class="lead">一個虛構的例子：把發票從 billing 系統拋到 ERP，前後談了兩個星期、三段對話、兩個 repo。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>什麼時候</th><th>發生什麼</th><th>記憶裡多了什麼</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>週一</td>
+            <td>在 <code>acme/billing-jobs</code> 討論：一筆失敗，要不要整批重來？</td>
+            <td>對話，一則一則存</td>
+          </tr>
+          <tr>
+            <td>當下</td>
+            <td>你決定失敗的那筆記下來、其他繼續。AI 問要不要存，你說好</td>
+            <td>一張<strong>卡片</strong></td>
+          </tr>
+          <tr>
+            <td>半小時後</td>
+            <td>對話安靜了，背景開始整理</td>
+            <td>一則<strong>摘要</strong>，歸進新主題「發票拋轉 ERP」</td>
+          </tr>
+          <tr>
+            <td>週三</td>
+            <td>換到 <code>acme/billing-core</code> 改查詢狀態的 API</td>
+            <td>第二則摘要，<strong>同一個主題</strong>，總覽跟著更新</td>
+          </tr>
+          <tr>
+            <td>下週</td>
+            <td>在 Codex 裡處理退款要不要重跑</td>
+            <td>第三則摘要，還是同一個主題</td>
+          </tr>
+          <tr>
+            <td>半年後</td>
+            <td>你問「發票拋 ERP 那件事後來怎麼處理失敗的？」</td>
+            <td>AI 打開主題跟卡片回答，附上日期</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>同一件事，每一層長什麼樣</h3>
+    <div class="ideas">
+      <div class="idea">
+        <h3>原始對話</h3>
+        <p class="note">你：一筆失敗就整批 rollback，今天早上又重跑四十分鐘<br>AI：有三種做法。第一種是…（以下兩千字）<br>你：先不要動 transaction，失敗的記下來就好</p>
+        <p>完整，但很長，而且混著後來沒採用的想法。</p>
+      </div>
+
+      <div class="idea">
+        <h3>卡片</h3>
+        <p class="note"><strong>發票拋轉改成單筆失敗不中斷</strong><br>原因：整批 rollback 會讓已完成的重跑<br>決定：失敗的另外記，其他繼續，最後一起回報<br>放棄：維持整批 rollback</p>
+        <p>你看過才存的，最可信。</p>
+      </div>
+
+      <div class="idea">
+        <h3>摘要</h3>
+        <p class="note"><strong>發票拋轉：失敗的那筆不再拖垮整批</strong><br>做了什麼：批次改成單筆失敗就記錄並繼續，已在測試環境跑過<br>雷：同一張發票重送，ERP 會當成新的一張<br>還沒做完：退款要不要一起重跑</p>
+        <p>一段對話、一天、一則。</p>
+      </div>
+
+      <div class="idea">
+        <h3>主題</h3>
+        <p class="note"><strong>發票拋轉 ERP</strong><br>現況：把發票從 billing 拋到 ERP。批次跟查詢 API 都改好了，退款另外開一支重跑<br>決定：單筆失敗不中斷；退款不跟發票混在同一批<br>細節在：<code>acme/billing-jobs</code> 的 <code>docs/invoice-export.md</code></p>
+        <p>跨對話、跨 repo 的總覽。問「做到哪了」先看這個。</p>
+      </div>
+    </div>
+
+    <h3>刻意不記的</h3>
+    <p>上下游的介面參數、欄位對應、逾時秒數、版本號，這些<strong>天天在變</strong>。記下來，半年後讀到的就是錯的。所以摘要只留下它寫在哪個檔案，要用的時候再去讀當下的版本。</p>
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>太細，不記</th><th>剛好</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span style="white-space:normal"><code>invoice_no</code> 放單號、<code>invoice_type</code> 放類別，逾時 5 秒，重試 3 次</span></td>
+            <td>發票資料分欄存，不塞 JSON：每個呼叫端都要各自解析，格式錯還會把內容印進 log</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="layers">四層各自負責什麼</h2>
+    <p class="lead">越上面越短、越好讀；越下面越完整。AI 寫的兩層都指得回原始對話，對不對可以自己查。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>層</th><th>回答什麼問題</th><th>可不可信</th><th>壞掉或寫錯了怎麼辦</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>主題</td>
+            <td>這件事做到哪了？</td>
+            <td>AI 寫的，沒有人看過</td>
+            <td>由摘要重新合成</td>
+          </tr>
+          <tr>
+            <td>卡片</td>
+            <td>當初為什麼這樣決定？</td>
+            <td><strong>你確認過</strong></td>
+            <td>決定改了就存一張新的取代它，舊的留著</td>
+          </tr>
+          <tr>
+            <td>摘要</td>
+            <td>那一天做了什麼？</td>
+            <td>AI 寫的，沒有人看過</td>
+            <td><code>dm summarize --session &lt;id&gt; --again</code> 從原始對話重寫</td>
+          </tr>
+          <tr>
+            <td>對話</td>
+            <td>當時到底怎麼說的？</td>
+            <td><strong>原文</strong>，但包含後來沒採用的想法</td>
+            <td>它是最底層，沒有別的來源，所以要備份</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ideas">
+      <div class="idea">
+        <h3>為什麼不只留摘要</h3>
+        <p>摘要一定會漏，也可能寫錯。把原文丟掉，錯了就再也查不出來。<strong>這裡原文永遠留著</strong>，摘要只是幫你更快找到它的路標。</p>
+      </div>
+
+      <div class="idea">
+        <h3>為什麼不只留對話</h3>
+        <p>同一件事散在十幾段對話裡，搜到的是十幾個碎片。問「做到哪了」需要的是最新的結論，不是把過程重讀一遍。</p>
+      </div>
+
+      <div class="idea">
+        <h3>為什麼還要卡片</h3>
+        <p>對話裡記的常常是提案，AI 自動整理時可能把否決的方案寫成現況。<strong>重要的決定值得你花 30 秒確認一次。</strong></p>
+      </div>
+
+      <div class="idea">
+        <h3>程式現在怎麼跑，看程式碼</h3>
+        <p>四層都是「當時的紀錄」。要知道現在的行為，答案永遠在程式碼裡；記憶回答的是<strong>為什麼會變成這樣</strong>。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="data">資料存在哪、會不會送出去</h2>
+    <p class="lead">全部在你家目錄的一個資料夾裡，只有你的帳號進得去，也不會進任何 git repo。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>檔案</th><th>裡面是什麼</th><th>要不要備份</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>memory.db</code></td>
+            <td>對話、摘要、主題、卡片，還有搜尋用的索引</td>
+            <td><strong>要</strong>。舊對話跟卡片只存在這裡</td>
+          </tr>
+          <tr>
+            <td><code>config.toml</code></td>
+            <td>哪些目錄不收、要不要自動摘要、repo 改名對照</td>
+            <td><strong>要</strong>。不收的目錄寫在這裡，換電腦要先帶過去</td>
+          </tr>
+          <tr>
+            <td><code>hook.log</code></td>
+            <td>背景存檔失敗的紀錄，恢復後會自己清掉</td>
+            <td>不用</td>
+          </tr>
+          <tr>
+            <td><code>bin/dm</code></td>
+            <td>指令的入口，每次開 session 自動更新</td>
+            <td>不用</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="legend">以上都在 <code>~/.dev-memory/</code> 底下。</p>
+
+    <div class="ideas">
+      <div class="idea">
+        <h3>什麼會離開你的電腦</h3>
+        <p>存檔、切詞、搜尋都在本機，plugin 自己不連網。只有兩種情況會離開：</p>
+        <p><strong>打開自動摘要</strong>：對話內容（遮過機密）會由你自己的 <code>claude</code> 送給 Anthropic 整理，在 Codex 裡的對話也算。</p>
+        <p><strong>AI 查了記憶</strong>：找到的那幾段會進到當時的對話，跟你自己貼給它一樣。兩個工具共用一份記憶，所以在 Codex 查到 Claude Code 的對話，那段就會送給 OpenAI。不能這樣的目錄，寫進 <code>exclude</code> 就整個不收。</p>
+      </div>
+
+      <div class="idea">
+        <h3>什麼不會被存進來</h3>
+        <p>只收你打的字（AI 還在忙的時候打的也算）、你在 Claude Code 選單裡的回答，跟 AI 回的文字。工具的輸出、AI 的 thinking、子代理的對話、在輸入框用 <code>!</code> 跑的指令跟結果、Codex 自己加的 AGENTS.md 都不收。</p>
+        <p>貼進對話的 token、密碼、連線字串，存之前會換成 <code>[REDACTED:種類]</code>。會有誤遮，寧可多遮；認不得的格式遮不到。</p>
+      </div>
+
+      <div class="idea">
+        <h3>存錯了可以拿掉</h3>
+        <p><code>dm forget</code> 刪對話或卡片，從那些對話整理出來的摘要會一起刪；<code>dm redact</code> 補遮機密。都是先給你看會動到什麼，加 <code>--yes</code> 才動。</p>
+        <p>清掉的是這裡的這一份。Claude Code、Codex 自己的原始對話檔還留著同一段話；刪的是機密的話，那個檔案也要刪，機密本身也要換掉。檔名裡有對話的 id，先用搜尋查到再刪。</p>
+      </div>
+
+      <div class="idea">
+        <h3>備份只要一行</h3>
+        <p><code class="cmd">(umask 077; sqlite3 ~/.dev-memory/memory.db ".backup &#39;$HOME/dev-memory-backup.db&#39;")</code></p>
+        <p>或直接放進 Time Machine。不要為了「重建索引」刪掉它：Claude Code 預設 30 天就刪掉原始對話檔，刪了就真的沒了。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="search">憑什麼找得到</h2>
+    <p class="lead">搜尋不是模糊比對，是三條明確的規則。</p>
+
+    <h3>你什麼時候會用到它</h3>
+    <p>你平常<strong>不會自己打搜尋</strong>。用到它的是 AI：你問「我們之前為什麼改成不中斷？」，它就丟一串字去搜你的記憶。<strong>這一節講的就是這串字怎麼對上</strong>。</p>
+
+    <h3>中文為什麼要特別處理</h3>
+    <p>搜尋像書後面的<strong>索引頁</strong>：先把每個詞登記起來，查的時候翻索引。英文有空白，一看就知道詞在哪裡切；<strong>中文沒有空白</strong>，搜尋引擎不知道「更新中介表的狀態」要從哪裡切，只好整句登記成一個詞。</p>
+
+    <div class="pic">
+      <div class="blocks" role="img" aria-label="同一句話三種登記方式：整句一個詞查不到；兩字一塊查得到中介表；再加單字，只查表也找得到">
+        <div class="brow">
+          <span class="brow-label">不處理：整句登記成一個詞</span>
+          <span class="blk long">更新中介表的狀態</span>
+          <span class="verdict no">✕ 查「中介表」對不上</span>
+        </div>
+        <div class="brow">
+          <span class="brow-label">bigram：每兩個相鄰的字都登記一次，不用字典</span>
+          <span class="blk">更新</span><span class="blk">新中</span><span class="blk hit">中介</span><span class="blk hit">介表</span><span class="blk">表的</span><span class="blk">的狀</span><span class="blk">狀態</span>
+          <span class="verdict yes">✓ 查「中介表」→ 中介、介表都在</span>
+        </div>
+        <div class="brow">
+          <span class="brow-label">unigram：每個單字也登記一次</span>
+          <span class="blk">更</span><span class="blk">新</span><span class="blk">中</span><span class="blk">介</span><span class="blk hit">表</span><span class="blk">的</span><span class="blk">狀</span><span class="blk">態</span>
+          <span class="verdict yes">✓ 只查「表」也找得到</span>
+        </div>
+      </div>
+    </div>
+
+    <h3>用你的情境走一遍</h3>
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead><tr><th>AI 搜的字</th><th>會拆成</th><th>結果</th></tr></thead>
+        <tbody>
+          <tr><td>中介表</td><td>中介、介表</td><td>找到所有提到中介表的內容</td></tr>
+          <tr><td>發票拋轉 中斷</td><td>發票、票拋、拋轉、中斷</td><td><strong>對上越多塊的排越前面</strong>；到處都有的塊幾乎不加分</td></tr>
+          <tr><td>表</td><td>表</td><td>要靠單字那一份，才找得到「中介表」「排程表」</td></tr>
+          <tr><td>status</td><td>status</td><td>找得到寫著 <code>invoiceStatus</code> 的內容</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="note"><strong>兩件事分開看</strong>：bigram／unigram 負責「<strong>找得到</strong>」；找到一堆之後，bm25 負責排順序，對上的塊越多、越少見的詞，排越前面。兩者都只看字面：<strong>字不一樣就找不到</strong>，記憶裡寫「中斷」、你問「停住」就對不上，所以 AI 會自己換幾個說法多搜幾次。</p>
+
+    <h3>細節：存進去跟查詢時各做了什麼</h3>
+
+    <div class="ideas">
+      <div class="idea">
+        <div class="blocks" role="img" aria-label="存進去時怎麼切詞">
+          <div class="brow">
+            <span class="brow-label">① 中文：兩字一塊（重疊），再加上每一個單字</span>
+            <span class="blk">例外</span><span class="blk">外處</span><span class="blk">處理</span>
+            <span class="to">＋</span>
+            <span class="blk">例</span><span class="blk">外</span><span class="blk">處</span><span class="blk">理</span>
+          </div>
+          <div class="brow">
+            <span class="brow-label">② 程式名字：整個留著，另外拆開</span>
+            <span class="blk mono">invoiceStatus</span><span class="to">→</span>
+            <span class="blk mono">invoicestatus</span><span class="blk mono">invoice</span><span class="blk mono">status</span>
+          </div>
+        </div>
+        <h3>存進去時怎麼切</h3>
+        <p>中文重疊切成兩字一塊，所以「例外處理」裡面搜「外處」也找得到；每個單字也另外存一份，所以只查一個字也找得到。程式名字保留完整形式（搜 <code>PAYMENT_OVERDUE</code> 不會誤中更長的那個），同時拆成 <code>invoice</code>、<code>status</code>，用其中一段也搜得到。</p>
+      </div>
+
+      <div class="idea">
+        <div class="blocks" role="img" aria-label="查詢時怎麼比對">
+          <div class="brow">
+            <span class="brow-label">問「中文的搜尋是怎麼切字的」</span>
+          </div>
+          <div class="brow">
+            <span class="blk hit">整句連在一起</span>
+            <span class="verdict no">✕ 沒有一模一樣的句子</span>
+          </div>
+          <div class="brow">
+            <span class="blk">中文</span><span class="blk">文的</span><span class="blk">搜尋</span><span class="blk">怎麼</span><span class="blk">切字</span>
+            <span class="verdict yes">✓ 命中越多詞排越前面</span>
+          </div>
+        </div>
+        <h3>查詢時怎麼比對</h3>
+        <p>問句不會跟記憶裡的字一模一樣，所以整句跟每個小塊<strong>同時</strong>拿去比，命中越多排越前面。「的」「是」這種單字會被丟掉，只會製造雜訊。</p>
+        <p class="legend">這條規則是評測集逼出來的：一開始要求全部命中，問句式搜尋的命中率是 0%。</p>
+      </div>
+    </div>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>排序規則</th><th>怎麼算</th><th>為什麼</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>相關度</td>
+            <td>標準的全文檢索分數（bm25）</td>
+            <td>命中越多、文件越短、詞越罕見，分數越高</td>
+          </tr>
+          <tr>
+            <td>整理程度</td>
+            <td>主題 ×2.5　＞　卡片 ×2　＞　摘要 ×1.5　＞　原始對話 ×1</td>
+            <td>整理過的答案優先，原始對話是最後才翻的。人確認過的排在 AI 自動寫的前面；主題例外，因為「做到哪了」只有它答得出來</td>
+          </tr>
+          <tr>
+            <td>離你多近</td>
+            <td>同一個 repo 的內容 ×2</td>
+            <td>你現在在哪個專案，那個專案的決定更可能是你要找的</td>
+          </tr>
+          <tr>
+            <td>被取代的卡片</td>
+            <td>照樣列出</td>
+            <td>新卡片會標明取代哪一張；AI 以新的為準，並說明決定改過</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="note"><strong>搜尋片段是原文，不是切碎的內容。</strong> 資料庫裡存兩份：原文給人看，切過詞的只給比對用。所以你看到的是「因為佔位符而拋<strong>[例外]</strong>，要找出…」，不是「拋例 例外 外要」。</p>
+
+    <h3>為什麼是兩字一塊＋單字，不是真的斷詞</h3>
+    <p>真正的斷詞器（jieba 這類）靠<strong>詞庫</strong>認得「電子發票」是一個詞。詞庫要維護，遇到新詞、專有名詞、打錯字就認不出來，而且要另外編譯安裝。</p>
+    <p>兩字一塊不需要任何詞庫——<strong>重疊切法保證任何相鄰兩字都會變成一個 token</strong>，所以不必知道詞的邊界在哪。代價是索引大約變 1.8 倍，而且會有誤中（查「中斷」可能撈到「途中斷了」），靠排序壓下去。</p>
+    <p class="legend">兩字一塊叫 <b>bigram</b>，單字叫 <b>unigram</b>。用空間換掉詞庫，是中文全文檢索最常見的無依賴解法。</p>
+
+    <h3>為什麼後來加上單字（unigram）</h3>
+    <p>只存兩字一塊的時候有一個漏洞：<strong>一段中文的最後一個字，永遠不會是任何一塊的開頭</strong>。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>原文</th><th>只存 bigram</th><th>查「表」</th><th>加上 unigram 之後</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>資料表欄位</td><td>資料 料表 表欄 欄位</td><td>✅（「表欄」以表開頭）</td><td>✅</td></tr>
+          <tr><td>更新中介表</td><td>更新 新中 中介 介表</td><td><strong>❌ 表在最後</strong></td><td>✅</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>只有一個字的查詢用的是前綴比對（「表」開頭的 token），所以<strong>字在中間找得到、在結尾就漏了</strong>。實測在真實索引上：</p>
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead><tr><th>查詢</th><th>只存 bigram</th><th>加上 unigram</th><th>差別</th></tr></thead>
+        <tbody>
+          <tr><td>「表」</td><td>341 筆</td><td><strong>423 筆</strong></td><td>+82 筆，「中介表」「排程表」「資料表」以前全部漏掉</td></tr>
+          <tr><td>「批」</td><td>109 筆</td><td><strong>124 筆</strong></td><td>+15 筆</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>加單字的時候有一個坑</h3>
+    <p>最高分的那一項查詢是<strong>片語</strong>——查「例外處理」會要求 <code>例外</code> 後面緊接 <code>外處</code>、再接 <code>處理</code>。片語靠的是 <strong>token 相鄰</strong>。</p>
+    <div class="ideas">
+      <div class="idea">
+        <h3>❌ 交錯吐</h3>
+        <p class="note"><code>例 例外 外 外處 處 處理 理</code></p>
+        <p>「例外」後面變成「外」而不是「外處」——<strong>片語比對直接失效</strong>，排序最準的那一項會消失。網路上常見的範例程式就是這樣寫的。</p>
+      </div>
+      <div class="idea">
+        <h3>✅ 分成兩塊</h3>
+        <p class="note"><code>例外 外處 處理</code>　<code>例 外 處 理</code><br>└── bigram ──┘　└─ unigram ─┘</p>
+        <p>片語在 bigram 那一塊裡照樣相鄰。這是實際採用的做法，並且有測試守住。</p>
+      </div>
+    </div>
+
+    <p class="note"><strong>代價</strong>：索引從 19.6 MB 變 27.4 MB（約 +40%）。升級時舊索引會<strong>自動重建</strong>——原文都存在表裡，是純本機操作，實測 0.9 秒，更新 plugin 後不用做任何事。</p>
+
+    <h3>bm25 到底在算什麼</h3>
+    <p>上面表格裡那個「相關度」就是 <strong>bm25</strong>，全文檢索的標準排序公式，SQLite 內建。它同時算三件事：</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>它在問</th><th>規則</th><th>白話</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>出現幾次</td>
+            <td>越多次越相關，<strong>但會飽和</strong></td>
+            <td>出現 5 次比 1 次相關，但 50 次不會比 5 次相關十倍。這樣把關鍵字灌一百遍的垃圾文才贏不了</td>
+          </tr>
+          <tr>
+            <td>這個詞罕不罕見</td>
+            <td>只出現在 3 篇的詞，權重遠高於出現在 2000 篇的</td>
+            <td>命中「電子發票」幾乎確定就是你要的；命中「系統」等於沒講。所以不用自己排除「的、是、了」，它們的權重會自動趨近 0</td>
+          </tr>
+          <tr>
+            <td>這篇有多長</td>
+            <td>除以平均長度</td>
+            <td>一萬字的文章隨機也會含到你的關鍵字，不該因為字多就自動贏</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="note">bm25 回傳的是<strong>負數，而且越負越好</strong>。這裡踩過坑：正負號寫反，越不相關的排越前面。命中率 20% → 40% 有一半是修這個修回來的。</p>
+
+    <h3>為什麼不用「語意相似度」</h3>
+    <p>另一條路是把每段文字丟進模型變成一串數字（向量），再用 <strong>cosine similarity</strong> 比兩個向量的夾角——夾角越小越像。好處是「中斷」找得到「halt」「停住」，換句話說也找得到。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th></th><th>bm25（這次用的）</th><th>cosine（這次不用）</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>比什麼</td>
+            <td>字面上的詞有沒有命中</td>
+            <td>兩個向量的夾角</td>
+          </tr>
+          <tr>
+            <td>要裝什麼</td>
+            <td><strong>什麼都不用</strong>，SQLite 內建</td>
+            <td>要先裝 embedding 模型（Ollama）或買 API</td>
+          </tr>
+          <tr>
+            <td>強項</td>
+            <td>專有名詞、程式碼識別字、精準比對</td>
+            <td>同義詞、換句話說</td>
+          </tr>
+          <tr>
+            <td>弱項</td>
+            <td>問「效能問題」找不到寫「太慢」的內容</td>
+            <td><code>PAYMENT_OVERDUE_SECOND_NOTICE</code> 這種字串模型常常認不得</td>
+          </tr>
+          <tr>
+            <td>查不到時</td>
+            <td>印得出命中哪些詞，改得動</td>
+            <td>只有一個 0.87 的分數，無從下手</td>
+          </tr>
+          <tr>
+            <td>成本</td>
+            <td>每次 &lt;10ms，零 AI 額度</td>
+            <td>每篇都要先跑一次模型</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>你的記憶裡到處是 <code>invoiceStatus</code>、<code>@Transactional</code>、<code>exportStatus</code> 這種字串，<strong>那正好是 bm25 的強項、向量的弱項</strong>。完整的理由在<a href="#embedding">為什麼沒有語意搜尋</a>。</p>
+
+    <div class="ideas">
+      <div class="idea">
+        <h3>一句話帶走</h3>
+        <p><strong>切詞用 bigram ＋ unigram</strong>，因為不想依賴詞庫、又要單字也搜得到；<strong>排序用 bm25</strong>，因為不用裝東西又講得出道理。</p>
+      </div>
+      <div class="idea">
+        <h3>所以這個 plugin 用了什麼</h3>
+        <p class="note">
+          存進去 → <strong>bigram ＋ unigram 切詞</strong>（自己寫的，不靠詞庫）<br>
+          查詢時 → <strong>bigram OR 組合</strong>；<code>prompt-audit</code> 這種連起來的詞，整個詞再當一個片語<br>
+          排序 → <strong>bm25</strong> × 種類權重 × 同 repo 權重
+        </p>
+        <p>就這些。沒有向量、沒有 embedding、沒有模型，裝好 Bun 就能用。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="ai">哪些步驟會用到 AI</h2>
+    <p class="lead">大部分步驟是純程式，一個 token 都不花。用到 AI 的時候，用的就是你手上的 Claude Code 或 Codex，不需要另外申請 API key。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>步驟</th><th>誰在做</th><th>花不花 AI 額度</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>自動存對話</td>
+            <td>程式：讀檔、遮機密、切詞、寫資料庫</td>
+            <td><strong>不花</strong>。完全沒有呼叫任何模型</td>
+          </tr>
+          <tr>
+            <td>搜尋本身</td>
+            <td>程式：全文檢索加排序</td>
+            <td><strong>不花</strong>。SQLite 自己算完</td>
+          </tr>
+          <tr>
+            <td>回答你的問題</td>
+            <td>AI 讀搜尋結果，組織成答案</td>
+            <td>花。就是你原本的對話</td>
+          </tr>
+          <tr>
+            <td>存卡片</td>
+            <td>AI 從對話起草原因、決定、放棄</td>
+            <td>花。一次約 1.1k token</td>
+          </tr>
+          <tr>
+            <td>自動摘要跟主題（選配，預設關）</td>
+            <td>背景叫一次 <code>claude -p</code>，不帶工具、不載入設定、不留對話檔</td>
+            <td>花。一段對話平均約 2 萬 token；背景只看最近 7 天</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ideas">
+      <div class="idea">
+        <h3>常駐成本：每個 session 約 1,000 token</h3>
+        <p>三個 skill 各有一兩行說明，讓 AI 知道什麼時候該叫它；完整的說明書<strong>只有被叫到才載入</strong>。兩個搜尋工具的定義大約佔一半。另外 session 開頭會多一段簡短的說明：記憶裡有多少筆、目前在哪個 repo、什麼時候該先查記憶。</p>
+      </div>
+
+      <div class="idea">
+        <h3>失敗了不會一直燒額度</h3>
+        <p>離線或額度用完，隔一小時再試；同一段連續失敗 8 次，改成一天試一次。連續失敗超過一天，開 session 時 AI 會跟你說。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="tech">每個機制用了什麼技術，為什麼</h2>
+    <p class="lead">一次看完：什麼時候跑、誰觸發、用什麼做的、為什麼是那個做法。沒有黑盒子。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>機制</th><th>誰觸發</th><th>用什麼技術</th><th>為什麼是這個</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>存對話</td>
+            <td><strong>自動</strong>　每回合</td>
+            <td><code>Stop</code> hook ＋ byte offset 增量讀</td>
+            <td>不用你記得；只讀新增的行，跑幾次都不會重複</td>
+          </tr>
+          <tr>
+            <td>補漏</td>
+            <td><strong>自動</strong>　每次開 session</td>
+            <td><code>SessionStart</code> hook 掃兩個工具的對話紀錄</td>
+            <td>當機或強制關掉會漏掉最後一回合，開新 session 時撿回來；<code>dm sweep --again</code> 可以從頭全部重讀</td>
+          </tr>
+          <tr>
+            <td>遮掉金鑰</td>
+            <td><strong>自動</strong>　存進去之前</td>
+            <td>一組比對規則，換成 <code>[REDACTED:種類]</code>；<code>exclude</code> 列的目錄整個不收，<code>~/.claude-mem</code>（另一個記憶工具的自動 session）一律不收</td>
+            <td>對話裡貼過的 token 不該比原始對話檔活得更久。自動 session 在一份實際的索引裡佔了 18%，搜尋時全是雜訊</td>
+          </tr>
+          <tr>
+            <td>中文切詞</td>
+            <td><strong>自動</strong>　寫入時</td>
+            <td>重疊 bigram（兩字一塊）＋ unigram（單字），程式自己切</td>
+            <td>不用詞庫、不用編譯擴充；新詞跟打錯字也有效</td>
+          </tr>
+          <tr>
+            <td>搜尋</td>
+            <td><strong>自動</strong>　AI 回答前</td>
+            <td>SQLite FTS5 倒排索引 ＋ bm25 排序</td>
+            <td>零安裝；<code>LIKE</code> 要掃全表又沒有相關度</td>
+          </tr>
+          <tr>
+            <td>AI 拿得到搜尋</td>
+            <td><strong>自動</strong>　工具啟動時</td>
+            <td>MCP server（stdio），兩個工具共用同一支</td>
+            <td>寫一次兩邊都能用，不用各做一套整合</td>
+          </tr>
+          <tr>
+            <td>讀回整段</td>
+            <td><strong>自動</strong>　AI 讀一則訊息時</td>
+            <td>找出命中之前最近的提問，到下一個提問為止的每一段；太長的中間略過</td>
+            <td>Claude Code 一則回覆會被工具呼叫切成好幾行，命中的常是碎片；要連同提問跟整段回覆才答得出來</td>
+          </tr>
+          <tr>
+            <td>自動摘要</td>
+            <td><strong>打開後自動</strong>　對話安靜 30 分鐘後</td>
+            <td>由 hook 順便觸發的背景程序，叫 <code>claude -p</code> 並要求固定格式的 JSON</td>
+            <td>沒有常駐程序，也沒有定時任務；格式固定，寫壞的那次直接丟掉重來</td>
+          </tr>
+          <tr>
+            <td>起草卡片</td>
+            <td><strong>AI 提議 → 你點頭</strong>，或你說「收工」</td>
+            <td><code>mem-save</code> skill ＋ ULID ＋ 內容雜湊去重</td>
+            <td>ULID 照時間排序；同樣內容存兩次自動變成沒事發生</td>
+          </tr>
+          <tr>
+            <td>事後刪除、補遮</td>
+            <td><strong>你說要刪</strong>　先預覽，加 <code>--yes</code> 才動</td>
+            <td><code>dm forget</code>、<code>dm redact</code>：刪列、重建索引、整理檔案，只記下時間、是哪段對話跟誰說的</td>
+            <td>拿掉的內容不會留在 <code>memory.db</code> 裡，對話檔搬了位置或分岔出去也不會再收進來。沒有備份，所以一定先給你看會動到什麼</td>
+          </tr>
+          <tr>
+            <td>repo 改名</td>
+            <td><strong>你寫一行設定</strong>　改名之後</td>
+            <td><code>config.toml</code> 的 <code>[renamed]</code> 寫「舊名 = 現在的名字」，存著的資料不改</td>
+            <td>repo 的名字取自 git remote，改名前後會被當成兩個 repo；<code>dm setup</code> 會印出要加的那一行</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ideas">
+      <div class="idea">
+        <h3>為什麼用 SQLite 不用 PostgreSQL</h3>
+        <p>資料是你一個人的，SQLite 就是一個檔案，FTS5 還內建全文檢索。用 PostgreSQL 等於多養一個資料庫服務，只為了存自己的對話，不划算。</p>
+      </div>
+
+      <div class="idea">
+        <h3>為什麼不在你的 repo 裡啟動程式</h3>
+        <p>Bun 啟動時會讀當下目錄的 <code>.env</code>、<code>bunfig.toml</code>、<code>tsconfig.json</code>，等於讓你打開的那個 repo 跑它的程式。所以每個入口都先切到 plugin 自己的目錄。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="embedding">為什麼沒有語意搜尋</h2>
+    <p class="lead">評估過，決定現在不做。不是還沒做到，也不是不能加：原始文字都留著，之後要加不用重收資料。</p>
+    <div class="ideas">
+      <div class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 150" role="img" aria-label="放大鏡裡是「例外」兩個字，標示預設">
+            <circle class="f-paper s-ink" cx="120" cy="66" r="42"/>
+            <line class="s-ink fat" x1="150" y1="96" x2="182" y2="128"/>
+            <text class="t" x="120" y="76" text-anchor="middle" font-size="26">例外</text>
+            <rect class="f-none s-ok" x="206" y="30" width="64" height="28" rx="14"/>
+            <text class="t t-ok" x="238" y="50" text-anchor="middle" font-size="15">預設</text>
+          </svg>
+        </div>
+        <h3>現在：只用關鍵字</h3>
+        <p>什麼都不用裝就能用。字對得上才找得到。</p>
+      </div>
+      <div class="idea">
+        <div class="pic">
+          <svg viewBox="0 0 320 150" role="img" aria-label="放大鏡裡是星星，用虛線接到可選的 Ollama">
+            <circle class="f-paper s-ink" cx="100" cy="66" r="42"/>
+            <line class="s-ink fat" x1="130" y1="96" x2="158" y2="124"/>
+            <path class="f-accent" d="M100 44 L106 60 L122 66 L106 72 L100 88 L94 72 L78 66 L94 60 Z"/>
+            <path class="f-none s-line dash" d="M160 126 C204 138 234 124 246 104"/>
+            <rect class="f-none s-line dash" x="192" y="34" width="112" height="66" rx="12"/>
+            <text class="t" x="248" y="64" text-anchor="middle" font-size="18">Ollama</text>
+            <text class="t t-muted" x="248" y="86" text-anchor="middle" font-size="12">自己選模型</text>
+          </svg>
+        </div>
+        <h3>沒有採用：語意搜尋</h3>
+        <p>「說法不同、意思一樣」也找得到，但要在本機多跑一個 embedding 模型（例如 Ollama）。</p>
+      </div>
+    </div>
+
+    <h3>理由，最重要的在前面</h3>
+
+    <div class="callouts">
+      <div class="callout">
+        <b>1</b>
+        <span>搜尋結果的<strong>消費者是 LLM，不是人</strong>。<small>embedding 的價值在於「使用者打模糊的字，系統猜他要什麼」。但這裡打字的是 agent：它會自己換同義詞重搜三次，拿搜到的識別字再搜一輪。<strong>語意那一層已經在 agent 腦袋裡了</strong>，再塞一個小模型進去，是拿一個弱兩個數量級的模型去做同一件事。</small></span>
+      </div>
+      <div class="callout">
+        <b>2</b>
+        <span>這裡的 query 大宗是識別字，<strong>精準比對是特性不是缺陷</strong>。<small>實際會搜的是 <code>InvoiceRequest</code>、<code>export_job</code>、<code>TransactionManager</code>、<code>cron(0 3 * * ? *)</code>。這些是罕見詞，bm25 天生給它們最高權重；embedding 會把 <code>InvoiceRequest</code> 跟 <code>InvoiceResult</code> 壓到幾乎同一個點——但這兩個是不同階段。<strong>embedding 擅長模糊，這裡要的是精確。</strong></small></span>
+      </div>
+      <div class="callout">
+        <b>3</b>
+        <span><strong>可除錯，而且錯得出來。</strong><small>真的發生過：中文搜不到一段話的最後一個字。能定位到「只切 bigram 沒切 unigram」，修完查「表」從 341 筆變 423 筆，有數字可比。換成向量，這個 bug 不會被發現——它只會變成「有時候搜不太準」，然後沒有下一步。bm25 的分數拆得開：哪個詞命中、幾次、文件多長；向量距離拆不開。</small></span>
+      </div>
+      <div class="callout">
+        <b>4</b>
+        <span><strong>零依賴＝裝得起來＝有人用。</strong><small>plugin 是 git clone 裝的，沒有 node_modules。FTS5 是 SQLite 內建、<code>bun:sqlite</code> 是 Bun 內建，整條搜尋路徑的第三方依賴是 0。要 embedding 就要模型檔＋runtime＋向量索引，每一個都可能是裝完跑不起來的原因。</small></span>
+      </div>
+      <div class="callout">
+        <b>5</b>
+        <span><strong>決定論：索引隨時能重建，向量不行。</strong><small>原文都在資料表裡，索引只是算出來的，所以換切詞方式只要重建一次（實測 0.9 秒）。向量只有在同一個模型、同一個版本下可比：換一次模型，全部的對話都要重算。寫入端也一樣——FTS5 insert 是微秒級、同步跑在 hook 裡沒感覺，每一筆都要 embed 就是幾十到幾百 ms。</small></span>
+      </div>
+      <div class="callout">
+        <b>6</b>
+        <span><strong>規模不對，瓶頸不在檢索。</strong><small>embedding 的收益曲線要到「幾十萬份文件＋自然語言問句」才變陡。這裡是一個人的對話量。<strong>真正的瓶頸是記憶本身整理得好不好</strong>：搜到十幾個碎片，不如搜到一則寫清楚的主題。</small></span>
+      </div>
+    </div>
+
+    <p class="note"><strong>也不用雲端的 embedding API：</strong>那等於把每一段對話跟程式碼片段都送出去。</p>
+
+    <h3>什麼時候關鍵字會輸</h3>
+    <p>真正會輸的場景是：<strong>「我要找那個處理退款失敗重試的東西」，但你完全不記得任何識別字，而且當時用的詞跟你腦中的詞不一樣</strong>——這種 query 現在搜不到。緩解有兩層：agent 會自己改寫 query 重試；打開自動摘要的話，<code>dm topics</code> 可以列出所有主題，用看的找。</p>
+
+    <p class="note"><strong>什麼時候會改變主意：</strong>評測集補到 30 題，而且實測關鍵字的 Recall 卡住上不去；或是開始出現大量「我知道討論過但想不起來當初用什麼詞」的情況。到那時做法也不是二選一，而是 <strong>hybrid search</strong>：關鍵字一份排名、向量一份排名，兩份融合。</p>
+  </section>
+
+  <section>
+    <h2 id="borrowed">這個設計借了什麼</h2>
+    <p class="lead">兩個來源：claude-mem 的「自動整理」，跟 Karpathy 的 LLM Wiki 的「分層」。</p>
+
+    <div class="flow-wrap">
+      <table class="flow">
+        <thead>
+          <tr><th>概念</th><th>原本</th><th>這裡</th><th>為什麼</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>自動整理<br>（claude-mem）</td>
+            <td>觀察 AI 的每一步，逐步寫成紀錄</td>
+            <td><strong>一段對話一天一則</strong>，安靜了才整理</td>
+            <td>逐步記太細、太貴，也容易把決定漏掉；半年後要的是結論</td>
+          </tr>
+          <tr>
+            <td>語言<br>（claude-mem）</td>
+            <td>中文內容用預設的切詞，幾乎搜不到</td>
+            <td>切成兩字一塊加單字；摘要用對話的語言寫</td>
+            <td>中文沒有空白，整句會被當成一個詞</td>
+          </tr>
+          <tr>
+            <td>開場帶入<br>（claude-mem）</td>
+            <td>開 session 時把最近的紀錄放進 context</td>
+            <td><strong>不帶</strong>，問到才搜</td>
+            <td>大部分的 session 用不到，卻每次都要付 token</td>
+          </tr>
+          <tr>
+            <td>分層<br>（LLM Wiki）</td>
+            <td>原始素材 → LLM 維護的整理層</td>
+            <td>對話 → 摘要 → 主題</td>
+            <td>不用每次都從頭翻原始資料</td>
+          </tr>
+          <tr>
+            <td>問答回填<br>（LLM Wiki）</td>
+            <td>有價值的答案存回去變成一頁</td>
+            <td>存成一張卡片，你點頭才存</td>
+            <td>拼了很久才得到的答案，下次不用再拼一次</td>
+          </tr>
+          <tr>
+            <td>連帶刪除<br>（LLM Wiki）</td>
+            <td>刪掉來源，衍生的頁面一起清掉</td>
+            <td>刪對話時，從它寫出來的摘要一起刪</td>
+            <td>你要拿掉的東西，不該換個形式留下來</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="legend">來源：thedotmack/claude-mem、Karpathy 的 LLM Wiki gist、nashsu/llm_wiki</p>
+  </section>
+
+  <section>
+    <h2 id="install">先裝好</h2>
+    <div class="journey">
+      <div class="step">
+        <div class="pic">
+          <svg viewBox="0 0 320 190" role="img" aria-label="同一個 dev-memory 工具箱，分別接到 Claude Code 和 Codex；Codex 要先信任">
+            <rect class="f-paper s-accent" x="12" y="14" width="112" height="36" rx="18"/>
+            <text class="t t-accent" x="68" y="38" text-anchor="middle" font-size="16">Claude Code</text>
+            <rect class="f-paper s-ok" x="196" y="14" width="112" height="36" rx="18"/>
+            <text class="t t-ok" x="252" y="38" text-anchor="middle" font-size="16">Codex</text>
+
+            <path class="f-none s-accent dash" d="M104 84 C86 76 72 68 68 58"/>
+            <polygon class="f-accent" points="61,62 68,50 75,62"/>
+            <path class="f-none s-ok dash" d="M216 84 C234 76 248 68 252 58"/>
+            <polygon class="f-ok" points="245,62 252,50 259,62"/>
+
+            <path class="f-none s-edge fat" d="M140 90 V78 H180 V90"/>
+            <rect class="f-card s-edge" x="84" y="88" width="152" height="16" rx="4"/>
+            <rect class="f-card s-edge" x="90" y="104" width="140" height="72" rx="6"/>
+            <text class="t t-card" x="160" y="138" text-anchor="middle" font-size="20" font-weight="700">dev-memory</text>
+            <text class="t t-mono t-card" x="160" y="160" text-anchor="middle" font-size="10">skill · hook · MCP</text>
+
+            <path class="f-soft s-ink" d="M286 62 L298 66 V74 C298 82 292 86 286 89 C280 86 274 82 274 74 V66 Z"/>
+            <path class="f-none s-ok" d="M280 74 L285 79 L292 70"/>
+            <text class="t t-muted" x="286" y="108" text-anchor="middle" font-size="12">先信任</text>
+          </svg>
+        </div>
+        <div class="say">
+          <div class="num">Claude Code 或 Codex</div>
+          <h3>一個工具箱，兩份說明書</h3>
+          <p>同一個 plugin，兩個工具都能裝，寫進同一份記憶，換工具也不會失憶。</p>
+          <p><code class="cmd">claude plugin marketplace add xinqilin/dev-memory
+claude plugin install dev-memory@dev-memory</code></p>
+          <p>裝完重開 Claude Code，跟它說「幫我設定 dev-memory」。Codex 的步驟在 <a href="https://github.com/xinqilin/dev-memory#安裝">README</a>；第一次要你按「信任」，它才會開始記。第一次開 session 就會收進現有的對話，有客戶或私人的目錄不想被收，裝之前先照 README 排除。</p>
+        </div>
+      </div>
+    </div>
+
+    <h3>會用到的東西</h3>
+    <div class="kit">
+        <div class="tool">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(35 16 24)"><rect class="f-accent s-ink" x="4" y="20" width="24" height="8" rx="2"/><polygon class="f-paper s-ink" points="28,20 36,24 28,28"/></g><g transform="rotate(-35 32 24)"><rect class="f-ok s-ink" x="20" y="20" width="24" height="8" rx="2"/><polygon class="f-paper s-ink" points="20,20 12,24 20,28"/></g></svg>
+          <b>Claude Code 或 Codex CLI</b>
+          <span>寫日記的筆，也是幫你整理的 AI。不需要另外申請 LLM API key。自動摘要要有 Claude Code。</span>
+          <em class="tag have">已經有</em>
+        </div>
+        <div class="tool">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="f-soft s-ink" cx="24" cy="24" r="10"/><circle class="f-paper s-ink" cx="24" cy="24" r="4"/><path class="f-none s-ink" d="M24 6 V12 M24 36 V42 M6 24 H12 M36 24 H42 M11 11 L15 15 M33 33 L37 37 M37 11 L33 15 M15 33 L11 37"/></svg>
+          <b>Bun 1.3 以上</b>
+          <span>讓小幫手跑起來的引擎，用它執行 plugin 程式。macOS 以外看 <a href="https://bun.sh">bun.sh</a>。</span>
+          <em class="tag install">macOS：brew install bun</em>
+        </div>
+        <div class="tool">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect class="f-card s-edge" x="12" y="10" width="24" height="14" rx="2"/><rect class="f-paper s-ink" x="6" y="20" width="36" height="20" rx="3"/><line class="s-ink" x1="18" y1="30" x2="30" y2="30"/></svg>
+          <b>SQLite</b>
+          <span>整個資料庫只是一個檔案，不用開伺服器。舊對話只存在這裡，要備份。</span>
+          <em class="tag builtin">內建，不用裝</em>
+        </div>
+        <div class="tool">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect class="f-paper s-ink" x="6" y="12" width="36" height="26" rx="3"/><path class="f-none s-ink" d="M6 14 L24 28 L42 14"/></svg>
+          <b>git</b>
+          <span>從 git remote 認出你在哪個 repo，讓那個 repo 的記憶排前面。</span>
+          <em class="tag have">已經有</em>
+        </div>
+    </div>
+
+    <h3>再加一行 <code>dm</code></h3>
+    <p>平常用不到——這些事講一句話就會發生。但除錯、想自己下指令的時候會需要它。裝好 plugin、開過一次 session，<code>~/.dev-memory/bin/dm</code> 就在了，把它加進 PATH（只要一次）。用 zsh 的話是這行；其他 shell 照 <code>dm setup</code> 印的 <code>→</code> 那行貼：</p>
+    <div class="note">
+      <code class="cmd">echo 'export PATH="$HOME/.dev-memory/bin:$PATH"' &gt;&gt; ~/.zshrc</code>
+    </div>
+    <p class="note">為什麼不直接指到 plugin 的安裝位置：兩個工具都把 plugin 裝在<strong>帶版本號的資料夾</strong>，每次更新路徑就變，寫死的路徑很快就指到舊版。所以每次開 session，hook 都會把 <code>dm</code> 重寫成指向目前這一版；Claude Code 跟 Codex 都一樣，你的終端機也能用。</p>
+    <p>也可以直接跟 AI 說「幫我設定 dev-memory」，它會逐項檢查缺什麼，缺的直接告訴你要跑哪一行。</p>
+  </section>
+
+  <section>
+    <h2 id="not-used">沒有採用的做法</h2>
+    <div class="skip">
+      <div><b>團隊文件庫</b><span>1.0.0 以前有：AI 讀程式碼寫規格、審核頁、送 PR、隊友同步。拿掉了，因為真正每天用到的是記憶，其他部分讓安裝跟說明都變得複雜</span></div>
+      <div><b>開場就帶入記憶</b><span>每個 session 都付 token，卻不一定用得到。改成問到才搜</span></div>
+      <div><b>每一步都記</b><span>量大、又貴，搜尋時全是碎片。改成一段對話一天一則</span></div>
+      <div><b>PostgreSQL</b><span>一個人的資料，SQLite 就夠</span></div>
+      <div><b>語意搜尋</b><span>評估後暫不做，理由在<a href="#embedding">為什麼沒有語意搜尋</a></span></div>
+      <div><b>haiku 寫摘要</b><span>同樣 9 段真實對話比過，它把否決的做法寫成現況，而且慢一倍。預設用 sonnet</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="numbers">實測數字</h2>
+    <div class="checks">
+      <div class="check">
+        <span>中文搜尋<small>切成小積木之後，逐字比對找得到的每一筆都找得到</small></span>
+        <b class="chip done">12 = 12</b>
+      </div>
+      <div class="check">
+        <span>用問句搜尋的命中率<small>一開始整句話當成一塊比對，問句永遠落空；修正後</small></span>
+        <b class="chip done">0% → 40%</b>
+      </div>
+      <div class="check">
+        <span>加上單字之後，查「表」<small>以前結尾是「表」的全部漏掉</small></span>
+        <b class="chip done">341 → 423 筆</b>
+      </div>
+      <div class="check">
+        <span>自動摘要的花費<small>24 段真實對話共 437K token</small></span>
+        <b class="chip done">約 2 萬 / 段</b>
+      </div>
+      <div class="check">
+        <span>Codex 的 hook<small>用 Codex 0.180.0 在隔離環境跑過，接的是假模型；更新 plugin 之後要重新信任</small></span>
+        <b class="chip done">會收對話</b>
+      </div>
+      <div class="check">
+        <span>Windows、日文、韓文<small>切法一樣，理論上可以用</small></span>
+        <b class="chip wait">還沒驗證</b>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>數字都是實測的；repo、批次、欄位名稱跟例子裡的對話是虛構的。目前做到哪、哪些還沒驗證，看 <a href="https://github.com/xinqilin/dev-memory#目前狀態">README 的〈目前狀態〉</a>。</span>
+    <span><a href="https://github.com/xinqilin/dev-memory">GitHub：安裝與原始碼</a></span>
+  </footer>
+
+</div>
+</body>
+</html>

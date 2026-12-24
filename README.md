@@ -3,22 +3,26 @@
 繁體中文 · [English](README.en.md)
 
 **給用中文跟 AI 寫程式的開發者。** 你跟 Claude Code、Codex CLI 的對話會自動存成本機記憶，中文也搜得到。
-需要文件時，AI 會讀程式碼寫出規格，再用你存下的開發紀錄補上「當初為什麼」，你審核過後自己送 PR。
+想打開的話，它還會在背景把對話整理成摘要跟主題，半年後問「那件事做到哪了」也有答案。一個人用，資料都在你自己的電腦。
+
+[安裝](#安裝) · [快速上手](#快速上手) · [平常怎麼用](#平常怎麼用) · [指令](#指令) · [設定檔](#設定檔) · [自動摘要](#自動摘要) · [隱私](#隱私與資料放在哪) · [備份](#備份還原換電腦) · [更新跟移除](#更新升級移除) · [卡住的時候](#卡住的時候) · [常見問題](#常見問題)
 
 - **中文搜得到**：中文沒有空格，一般的全文檢索會把一整句當成一個詞。dev-memory 存進去之前會先切成兩字一塊、再加上單字，
   不靠詞庫，也不靠模型。實測同一份資料搜「例外」：SQLite 預設的切法在 12 筆裡只找到 3 筆，這裡 12 筆全中。
 - **英文跟程式識別字也搜得到**：`invoiceStatus`、`PAYMENT_OVERDUE_SECOND_NOTICE` 會整個保留，同時拆成 `invoice`、`status`。
   搜 `prompt-audit`、`CLAUDE.md` 這種用 `-`、`.`、`/` 連起來的詞，整個詞都對上的排前面。中英混著講正是它最擅長的情況。
-- **找回來讀得懂**：每筆結果都附日期跟 repo；命中的是對話裡的一小段時，AI 讀到的是當時的提問加上完整的回覆。
+- **找回來讀得懂**：每筆結果都附日期跟 repo；命中的是對話裡的一小段時，AI 讀到的是當時的提問加上整段回覆，太長的會略過中間。
   也可以只看某段時間，例如「上週」。
+- **做過什麼會自己記下來**（選配，[這樣打開](#2-自動摘要選用)）：背景把每段對話整理成一則繁中摘要，同一件事跨好幾次對話、好幾個 repo 也會歸成一個主題。
+  記的是做了什麼、為什麼、踩過什麼雷；介面參數這種會變動的細節不記，只留下它寫在哪裡。
 - **兩個工具共用一份記憶**：Claude Code 跟 Codex CLI 裝的是同一個 plugin，寫進同一個本機資料庫。
 - **不用裝模型，也不用 API key**：背景存對話是純程式在搬資料，不花 AI 額度；需要動腦的事交給你手上的 Claude Code 或 Codex。
-- **個人用、團隊用都可以**：沒設定團隊文件庫就是個人模式；設定之後，文件跟決策卡片會經過審核跟 PR 分享給全隊。
+  只有自動摘要會在背景用到 Claude 的額度，也只有它會自己把對話（遮過機密）送給 Anthropic，預設是關的。
 
-> 介面訊息（setup 的檢查結果、本機審核頁、部分指令的輸出）目前是繁體中文。
+> 介面訊息（setup 的檢查結果、部分指令的輸出）目前是繁體中文。
 > 日文、韓文用的是同一套切法，理論上適用，但沒有實測過。
 
-圖解版（一頁看完整個設計）：[完整版](https://bill-lin.dev/dev-memory/design.html)、[精簡版](https://bill-lin.dev/dev-memory/overview.html)。
+圖解版：[一頁看完整個設計](https://bill-lin.dev/dev-memory/design.html)。
 
 ---
 
@@ -29,20 +33,21 @@
 ```
 背景（完全自動）
   每講完一回合 → 對話存進 ~/.dev-memory/memory.db → 之後搜得到
+  對話安靜 30 分鐘後 → 整理成摘要，歸進主題（選配，會用 Claude 額度）
 
 你的動線（需要時才發生）
   做了決定     → AI 提議存成一張卡片（原因、決定、放棄了什麼）→ 你點頭才存
-  「寫一份文件」→ AI 讀程式碼 → ① 先給你看大綱 → 寫成文件 → ② 本機審核頁 → 你按「送出 PR」
+  問以前的事   → AI 先搜記憶，讀過前後文再回答
 ```
 
-| 名詞 | 是什麼 | 誰寫 | 放在哪 |
+| 名詞 | 指令裡叫 | 是什麼 | 誰寫 |
 |---|---|---|---|
-| 對話 | 你跟 AI 講過的話，原始素材 | 自動收 | 只在你的電腦 |
-| 卡片 | 一個決定濃縮成三行：原因、決定、放棄了什麼 | AI 起草，你確認 | 本機；團隊模式下隨文件一起送 PR |
-| 文件 | 給人讀的規格，一個主題一份 | AI 讀程式碼寫，你在審核頁核准 | 團隊文件庫 |
+| 訊息 | `turn` | 你講的一句，或 AI 回的一則。一段對話就是很多則訊息，原始素材 | 自動收 |
+| 摘要 | `summary` | 一段對話在某一天做了什麼、為什麼、踩過的雷 | AI 自動寫，沒有人看過 |
+| 主題 | `topic` | 同一件事的所有摘要合成一則總覽：現況、重要決定、雷 | AI 自動寫，沒有人看過 |
+| 卡片 | `record` | 一個決定濃縮成三行：原因、決定、放棄了什麼 | AI 起草，你確認 |
 
-查東西的時候，AI 先看文件，不夠再看卡片，最後才翻原始對話。寫文件的時候，**事實一律從程式碼讀**，卡片跟對話只拿來寫「設計考量」跟「Known Issue」。
-因為對話裡記的常常是當初的提案，不是最後的實作。
+查東西的時候，AI 先看主題，再看卡片、摘要，最後才翻原始對話。**程式現在怎麼跑，以程式碼為準**：對話裡記的常常是當初的提案，不是最後的實作。
 
 ---
 
@@ -53,13 +58,23 @@
 | [Bun](https://bun.sh) 1.3 以上 | hook、MCP server、CLI 都用 `bun` 啟動，**必須在 PATH 裡**。開發用的是 1.3.4 |
 | 有 FTS5 的 SQLite | macOS 內建的就有（測過 3.51）；Linux 上 Bun 自帶的也有 |
 | Claude Code 或 Codex CLI | 兩個都裝也可以，會共用同一份記憶 |
-| git、[gh](https://cli.github.com)（已登入） | **團隊模式才需要**：開 PR、查 PR 狀態 |
+| git | 從 git remote 認出你在哪個 repo |
 
 主要在 macOS 上開發跟使用；Linux 上 CI 會跑完整測試；Windows 沒有測過。
 
 ---
 
 ## 安裝
+
+> **有不想被收的目錄，先排除再裝。** 裝好後第一次開 session，就會把兩個工具現有的對話都收進來。
+> 客戶的程式、私人專案，先 `mkdir ~/.dev-memory`，在裡面建一個 `config.toml`，寫上：
+
+```toml
+[capture]
+exclude = ["~/personal", "~/projects/customer-x"]
+```
+
+已經收進來的也清得掉：寫好之後跑 `~/.dev-memory/bin/dm forget --excluded` 看會刪什麼，確定再加 `--yes`。
 
 ### Claude Code
 
@@ -68,215 +83,414 @@ claude plugin marketplace add xinqilin/dev-memory
 claude plugin install dev-memory@dev-memory
 ```
 
-裝完**重開 Claude Code** 才會生效。確認一下：
+裝完**重開 Claude Code** 才會生效。確認一下，它會列出 skill、hook、MCP，以及每個 session 的常駐 token 成本：
 
 ```bash
-claude plugin details dev-memory    # 列出 skill、hook、MCP，以及每個 session 的常駐 token 成本
+claude plugin details dev-memory
 ```
-
-更新用 `claude plugin update dev-memory`，一樣要重開才生效。plugin 是**看版本號**決定要不要更新的。
 
 ### Codex CLI
 
 > 在隔離的環境實測過安裝跟 MCP；hook 還沒在真實的 Codex session 裡驗證過。遇到問題歡迎開 issue。
 
 ```bash
-git clone https://github.com/xinqilin/dev-memory.git
-codex plugin marketplace add ./dev-memory
+codex plugin marketplace add xinqilin/dev-memory
 codex plugin add dev-memory@dev-memory
 ```
 
 Codex 只會執行你信任過的 hook：開 session 時在 hook 審查畫面、或輸入 `/hooks`，信任 dev-memory 的 hook，然後**重開 session**。
+之後每次更新 plugin，Codex 都會要你再信任一次；還沒信任之前不會收新的對話。
+
+之後要更新、從 0.12 升級或移除，看[更新、升級、移除](#更新升級移除)。
 
 ---
 
 ## 快速上手
 
-### 1. 讓 `dm` 指令可以用（選用）
+### 1. 設定一次
 
-裝好之後開一次 session，`~/.dev-memory/bin/dm`（以及同樣作用的 `dev-memory`）就會出現。每次開 session 都會重寫它，
-讓它指向目前裝的版本，所以更新 plugin 之後不用改任何東西。想在終端機自己下指令的話，把它加進 PATH：
-
-```bash
-echo 'export PATH="$HOME/.dev-memory/bin:$PATH"' >> ~/.zshrc   # 然後開一個新的終端機
-```
-
-平常用不到：該跑的指令 AI 會自己跑。
-
-### 2. 個人模式：一個指令
+開一個新的 session，在對話裡說「**幫我設定 dev-memory**」就好。想自己來的話：
 
 ```bash
-dm setup
+~/.dev-memory/bin/dm setup
 ```
 
-也可以直接在對話裡說「**幫我設定 dev-memory**」。它會建好 `~/.dev-memory/`、產生設定檔、把你既有的對話灌進索引，
-然後逐項檢查環境，缺什麼就直接告訴你要跑哪一行：
+它會產生設定檔、補收漏掉的對話，然後逐項檢查環境，缺什麼就直接告訴你要跑哪一行。既有的對話在第一次開 session 時就收好了，所以最後通常會說沒有新的：
 
 ```
 ✓ bun        1.3.4  /Users/you/.bun/bin/bun
 ✓ git        /opt/homebrew/bin/git
-✓ gh         找不到 gh（個人模式用不到）
-✓ 本機索引     ~/.dev-memory  (schema v3, SQLite 3.51.0)
-✓ memory repo 沒設定：個人模式，對話跟紀錄只存在本機
-            要分享給團隊時再跑 dev-memory setup --repo <clone 的路徑>
-✓ hook       最近 7 天沒有失敗
-✓ dm 指令     /Users/you/.dev-memory/bin/dm
+✓ 本機索引       /Users/you/.dev-memory  (schema v4, SQLite 3.51.0)
+✓ 排除的目錄      沒有殘留的訊息
+✓ 指令紀錄       沒有殘留的 ! 指令紀錄
+✓ 機密遮罩       存著的內容都遮過了
+✓ repo 名稱    每個目錄都只有一個 repo 名稱
+✓ 自動摘要       沒開：對話照樣存，但不會整理成摘要和主題
+            要開就跑 ~/.dev-memory/bin/dm setup --summary on（在背景用你的 Claude 額度，對話遮過機密後會送給 Anthropic）
+✓ hook       沒有失敗紀錄
+✓ dm 指令      /Users/you/.dev-memory/bin/dm（還不在 PATH，想自己下指令才需要）
+            → echo 'export PATH="$HOME/.dev-memory/bin:$PATH"' >> ~/.zshrc，再開一個新的終端機
+✓ 對話格式       最近的對話檔讀得懂
 
-索引：新增 1204 筆對話
+索引：沒有新的對話要收
 
-都好了（個人模式）。對話會自動存；做出決定時 AI 會提議存成卡片，你點頭才存。
+都好了。對話會自動存；做出決定時 AI 會提議存成卡片，你點頭才存。
 ```
+
+`dm` 是開 session 時寫進 `~/.dev-memory/bin/` 的（`dev-memory` 是同一個指令），每次都會指向目前裝的版本，更新 plugin 之後不用改任何東西。
+照 `→` 那行加進 PATH（會依你用的 shell 換成對的設定檔），就可以只打 `dm`；下面的指令都假設你加了。平常用不到：該跑的指令 AI 會自己跑。
 
 可以重複跑，**不會覆蓋你手改過的設定**。
 
-### 3. 團隊模式：多一個文件庫
-
-團隊模式需要一個大家共用的 git repo 放文件跟卡片，新的或既有的都可以。
+### 2. 自動摘要（選用）
 
 ```bash
-dm init-repo ~/projects/billing-docs   # 在 repo 裡補上骨架，不會覆蓋任何現有檔案
+dm setup --summary on
 ```
 
-它會加上：
+打開之後，AI 會在背景把每段對話整理成摘要，再歸成主題，問「那件事做到哪了」就有現成的總覽，不用每次從原始對話拼。
+**代價**：用你的 Claude 額度，而且對話內容（遮過機密）會送給 Anthropic，在 Codex 裡的對話也算。細節在[自動摘要](#自動摘要)。
 
-| 檔案 | 用途 |
-|---|---|
-| `README.md` | **唯一的索引**。沒被這裡連到的文件，等於不存在 |
-| `schema.md` | 給 AI 的寫作規則：來源優先序、文件骨架、不能寫什麼。**改這份就是改 AI 的行為** |
-| `repos.yaml` | 這個產品有哪些程式碼 repo、要讀哪一支分支。只寫 repo 身分，不寫任何人的本機路徑 |
-| `records/` | 卡片，一人一月一個 JSONL 檔，只增不改 |
-| `.github/workflows/lint.yml` | 每個 PR 都跑 gitleaks 掃機密，並檢查連結、索引跟 `records/` 格式 |
-
-把 `repos.yaml` 填好、commit、push 之後，每個人 clone 這個 repo，再各自跑：
-
-```bash
-dm setup --repo ~/projects/billing-docs   # 指到自己的 clone
-dm repos --save                           # 找出每個程式碼 repo 在自己電腦的位置，寫進設定檔
-```
-
-`dm repos` 會掃 `~/projects`、`~/src`、`~/code`、`~/work`、`~/dev` 這些常見目錄，用 git remote 比對 `repos.yaml`；
-找不到的會直接印出要貼進設定檔的那一行。
-
-個人模式隨時可以轉成團隊模式，跑一次 `dm setup --repo` 就好。**之前在其他專案存的卡片不會被整批送出**：
-寫文件時只會帶上「在 `repos.yaml` 列出的 repo 裡存的卡片」。
-
-### 4. 確認在運作
+### 3. 確認在運作
 
 開一個新 session，問 AI：「context 裡有 dev-memory 的訊息嗎？」應該會看到 `dev-memory: N turns, M records indexed`。
+再搜一個你跟 AI 聊過的詞，例如 `dm search 發票`，找得到就是裝好了。
 
 ---
 
 ## 平常怎麼用
 
-**真正要你主動開口的只有一句**：「幫我寫一份〈主題〉的文件」。其他都是 AI 來問你。
+你不用記得做什麼：對話自己會存，該存的決定 AI 會來問你。
 
 | 你想做什麼 | 你說 | 背後發生什麼 |
 |---|---|---|
-| 查以前怎麼做的 | 「上次那個中介表怎麼決定的？」「上週發票拋轉改了什麼？」 | AI 先搜記憶（文件 → 卡片 → 原始對話），提到時間就只看那段日子；答不出來才去讀程式碼 |
+| 問一件事做到哪了 | 「發票改版做到哪了？」 | AI 先找那個主題的總覽，再看需要的摘要；沒開自動摘要的話，從原始對話拼出答案 |
+| 查以前怎麼做的 | 「上次那個中介表怎麼決定的？」「上週發票拋轉改了什麼？」 | AI 先搜記憶（主題 → 卡片 → 摘要 → 原始對話），提到時間就只看那段日子；答不出來才去讀程式碼 |
 | 存一個決定 | AI 提議時說「好」，或自己說「把這個決定存起來」 | 起草一張卡片給你看，你說可以才存 |
 | 收工時整理 | 「收工，整理這次的決定」 | AI 列出這段對話做了哪些決定，你挑要存的，它起草卡片給你看，你說可以才存 |
-| 寫文件（團隊模式） | 「幫我寫一份 sync-invoices 的文件」 | 讀程式碼 → 給你看大綱 → 寫文件 → 打開本機審核頁 |
+| 刪掉記錯或不想留的 | 「把剛剛那段從記憶刪掉」「這個專案不要記」 | AI 先列出會刪什麼，你同意才刪；不要記的目錄會寫進設定檔的 `exclude` |
 
-主題要具體：**一支批次、一條資料流、一個子系統**，不是「最近的幾個決定」。
-
-五個 skill 會依你說的話自己被叫起來；想確定叫到某一個，就打斜線指令，例如 `/dev-memory:wiki-ingest`。
+三個 skill 會依你說的話自己被叫起來；想確定叫到某一個，在 Claude Code 打 `/dev-memory:mem-save`，在 Codex 打 `$` 再選 `mem-save`。
 
 | skill | 什麼時候 | 做什麼 |
 |---|---|---|
 | `mem-search` | 你提到「上次、之前、那個…」、問過去的決定或專案背景 | 先搜記憶再回答，教 AI 怎麼挑中文關鍵字 |
 | `mem-save` | 做出決定時 AI 主動提議、你要它存，或收工時要它整理 | 起草卡片（原因、決定、放棄）；收工時一次整理整段對話。**沒給你看過的不准存** |
-| `wiki-ingest` | 你說要寫文件 | 讀程式碼寫規格，開審核頁，**不會自己 push** |
-| `wiki-lint` | 「幫我檢查文件」 | 壞連結、沒被索引的文件、程式碼改了但文件沒跟上 |
-| `mem-setup` | 「幫我設定 dev-memory」、記錄好像停了 | 跑 `setup`，逐項修 |
+| `mem-setup` | 「幫我設定 dev-memory」、記錄好像停了、要刪掉或不要收某些內容 | 跑 `setup`，逐項修；刪除前先給你看 |
 
-AI 另外拿得到兩個 MCP 工具：`memory_search`、`memory_get`。
+AI 另外拿得到兩個 MCP 工具，跟 `dm search`、`dm get` 查的是同一份資料：
 
-**只有你能做的事**：在審核頁按「核准並 commit」跟「送出 PR」。AI 不會 push，skill 也明文禁止它去碰那兩顆按鈕。
+| MCP 工具 | 參數 | 回傳 |
+|---|---|---|
+| `memory_search` | `query`（兩到四個關鍵詞）；選填 `kind`、`repo`、`since`、`until`、`limit`（最多 50）。`repo` 的結果排前面；在 Codex 要給了才有，AI 會照 session 開頭的說明填 | 每筆的種類、編號、日期、repo 跟命中的片段 |
+| `memory_get` | `kind`、`ref`（搜尋結果裡的種類跟編號） | 全文。訊息會連同當時的提問跟回覆，太長的會略過中間；主題會列出它是從哪些摘要寫的 |
 
 ---
 
 ## 指令
 
-平常用不到，AI 會幫你跑。除錯或想自己來的時候，用 `dm <指令>`：
+平常用不到，AI 會幫你跑。除錯或想自己來的時候用 `dm <指令>`；`dm <指令> --help` 會列出每個選項。
+`forget`、`redact`、`summarize` 會刪除、改寫或用到額度，所以先預覽，加 `--yes` 才做。
+
+**先跑這個**
 
 | 指令 | 用途 |
 |---|---|
-| `setup` | **裝完先跑這個**：設定、建索引、同步、檢查環境（`--repo`、`--skip-sweep`、`--skip-sync`） |
-| `search <字詞>` | 關鍵字搜尋（`--repo`、`--here`、`--kind`、`--limit`、`--since`、`--until`、`--json`），每筆附日期跟 repo |
-| `get <kind> <ref>` | 印出某一筆的完整內容跟日期；對話會連同當時的提問跟完整回覆一起印 |
+| `setup` | 設定、建索引、檢查環境，可以重複跑（`--summary on` 或 `off`、`--skip-sweep`） |
+
+**查東西**
+
+| 指令 | 用途 |
+|---|---|
+| `search <字詞>` | 關鍵字搜尋，每筆附日期跟 repo。`--here`、`--repo <owner/name>` 讓那個 repo 排前面；`--kind` 只看某一種（`topic`、`record`、`summary`、`turn`）；另有 `--limit`、`--since`、`--until`、`--json` |
+| `get <kind> <ref>` | 印出某一筆的完整內容；訊息會連同當時的提問跟回覆一起印，太長的會略過中間（整段用 `session` 看） |
 | `session <id 或 ref>` | 從頭到尾印出一整段對話。原始對話檔 30 天後會被刪，之後只能從這裡重讀 |
-| `records` | 列出存過的卡片，新的在前（`--here`、`--repo`、`--type`、`--json`） |
-| `forget` | 刪掉存著的對話（`--turn`、`--session`、`--cwd`、`--before`、`--excluded`、`--commands`，可以組合）或沒送出過的卡片（`--record`）。只會預覽，加 `--yes` 才刪 |
-| `redact` | 較早收進來、當時還沒遮的對話，補遮機密。只會預覽，加 `--yes` 才遮 |
-| `sweep` | 掃描兩個工具的所有對話紀錄，補上漏掉的 |
-| `sync` | 從文件庫的 main 匯入卡片跟文件（`--skip-fetch`）。**PR merge 後要自己跑**；PR 被關掉沒 merge 的話，卡片會退回本機 |
-| `repos` | 每個程式碼 repo 在這台電腦的哪裡（`--save` 寫進設定檔、`--product`） |
-| `entities` | 卡片提到哪些資料表、API、queue，誰寫誰讀，哪些還沒有任何文件提到 |
-| `lint` | 檢查壞連結、沒被 README 索引的文件、重複的標題、殘留的 frontmatter |
-| `stale` | 文件最後的「程式碼位置」表列出的程式碼，在文件寫完之後有沒有改過或被搬走 |
-| `eval <file.yaml>` | 用評測集量搜尋準不準，打開那筆結果（`memory_get`）讀得到答案才算找到（`--suggest` 從記憶生候選題目） |
-| `review --branch <b>` | 開本機審核頁 |
-| `publish --branch <b>` | push 並開 PR（**只有你自己能跑**） |
-| `ingest-discard --branch <b>` | 整份文件不要了：卡片退回本機、刪工作區跟分支。PR 還開著的不動，已關閉的可以清 |
-| `init-repo <dir>` | 把文件庫的骨架加進既有 repo，不覆蓋任何現有檔案 |
-| `index-docs` | 把 repo 原本就有的人工文件補進 README 索引（接手既有文件庫時用） |
-| `archive` · `init` · `record` · `export` · `ingest-start` | hook 跟 skill 內部用的 |
+| `topics` | 列出主題，新的在前（`--here`、`--repo` 只列那個 repo 的）；內容用 `get topic <id>` 看 |
+| `records` | 列出卡片，新的在前（`--here`、`--repo` 只列那個 repo 的、`--type`） |
+| `entities` | 卡片提到哪些資料表、API、queue，哪個 repo 寫、哪個 repo 讀 |
+
+搜尋的排序：關鍵字對得越準越前面，再依種類加權（主題 2.5、卡片 2、摘要 1.5、訊息 1），你現在所在的 repo 再乘 2（自己下指令的話要加 `--here`）。別的 repo 的不會被藏起來，只是排後面。
+
+**整理跟清理**
+
+| 指令 | 用途 |
+|---|---|
+| `summarize` | 馬上整理還沒有摘要的對話，預設看最近 7 天，更早的用 `--since YYYY-MM-DD`。`--session <id>` 只做一段，`--again` 連已經有摘要的也重寫 |
+| `forget` | 刪掉訊息（`--turn`、`--session`、`--cwd`、`--before`、`--excluded`、`--commands`，可以組合）或一張卡片（`--record`）。從那些訊息整理出來的摘要，跟分岔、續接的對話裡的同一句，會一起刪，之後也不會再收進來 |
+| `redact` | 較早存進來、當時還沒遮的內容，補遮機密 |
+| `sweep` | 掃描兩個工具的所有對話紀錄，補上漏掉的。`--again` 從頭再讀一次每個檔案，補回舊版讀不懂而漏掉的 |
+| `eval <file.yaml>` | 用評測集量搜尋準不準，打開那筆結果（`memory_get`）讀得到答案才算找到（`--suggest` 從記憶生候選題目）。格式看 [範例](plugins/dev-memory/eval/queries.example.yaml)，自己的放 `~/.dev-memory/queries.yaml` |
+
+### 例子
+
+搜尋，再打開其中一筆（種類跟編號照搜尋結果的抄）：
+
+```bash
+dm search 發票匯出 失敗
+```
+
+```
+record 01MAJPY3G02EQZHJ8WPN2Q8ZX3  2026-10-01 · acme/billing
+       發票匯出改成單筆失敗不中斷
+       原因：整批 rollback 會讓已完成的[匯出]重跑 決定：[失敗]的列寫進 failedRows，整批繼續，最後回報 放棄：維持整批 rollback 提到：table export_j …
+
+turn   claude-code:3f2a:1  2026-10-01 · acme/billing
+       使用者: 發票匯出又整批失敗了，一筆壞掉全部都要重跑
+       [發票匯出]又整批[失敗]了，一筆壞掉全部都要重跑
+```
+
+```bash
+dm get record 01MAJPY3G02EQZHJ8WPN2Q8ZX3
+```
+
+```
+發票匯出改成單筆失敗不中斷
+decision · 2026-10-01 · acme/billing · branch main · by you
+
+原因：整批 rollback 會讓已完成的匯出重跑
+決定：失敗的列寫進 failedRows，整批繼續，最後回報
+放棄：維持整批 rollback
+
+提到：table export_job write
+檔案：src/export/Runner.java
+```
+
+刪掉一段對話，不加 `--yes` 只會先告訴你會刪什麼：
+
+```bash
+dm forget --session claude-code:3f2a
+```
+
+```
+會刪掉 3 則訊息（出自 1 個對話，2026-10-01 到 2026-10-01），連同從它們整理出來的摘要。
+確定要刪就加 --yes 再跑一次。刪了就回不來。
+```
+
+其他常用的：
+
+| 指令 | 做什麼 |
+|---|---|
+| `dm search 發票 --since 2026-09-01 --until 2026-09-30` | 只看九月 |
+| `dm search 發票 --kind topic --kind record` | 只看主題跟卡片 |
+| `dm records --here` | 這個 repo 存過哪些決定 |
+| `dm session claude-code:3f2a:1` | 從搜尋結果的某一則，讀整段對話 |
+
+### 卡片的格式
+
+平常由 `mem-save` 幫你存。想自己存的話，把 JSON 交給 `dm record`，在那個 repo 的目錄裡跑：
+
+```bash
+dm record <<'JSON'
+{
+  "type": "decision",
+  "title": "發票匯出改成單筆失敗不中斷",
+  "body": "原因：整批 rollback 會讓已完成的匯出重跑\n決定：失敗的列寫進 failedRows，整批繼續，最後回報\n放棄：維持整批 rollback",
+  "entities": [{"kind": "table", "name": "export_job", "access": "write"}],
+  "files": ["src/export/Runner.java"]
+}
+JSON
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `type`、`title`、`body` | 必填。`type` 常用 `decision`、`feature`、`runbook`、`note`，也可以自己取 |
+| `entities` | 提到的資料表、API、queue：`kind`（`table`、`api`、`queue`、`external`）、`name`、`access`（這個 repo 對它是 `read` 還是 `write`，不確定就不寫）。`dm entities` 就是從這裡整理的 |
+| `files`、`commits` | 相關的檔案跟 commit，用它們的名字也搜得到這張卡片。別的 repo 的檔案可以寫成 `{"repo": "acme/web", "path": "src/a.ts"}` |
+| `supersedes` | 這張取代哪一張舊卡片（填編號）。舊的還在，搜到時會標明已經被取代 |
+| `product` | 自己分的類，給 `dm entities --product` 用 |
+| `repos`、`branch` | 不寫就用你所在的 repo 跟 branch |
+
+作者跟時間會自動填。標題跟內容都一樣的卡片再存一次，不會變成兩張。
 
 ---
 
 ## 設定檔
 
-`~/.dev-memory/config.toml`，第一次跑 `setup` 時產生：
+`~/.dev-memory/config.toml`，第一次跑 `setup` 時產生，也可以自己先寫；沒寫到的就用預設值：
 
 ```toml
-[embedding]
-provider = "none"          # 目前只有 none 有作用；語意搜尋還沒做
-
-[memory]
-repo = ""                  # 團隊文件庫的 clone；空的就是個人模式
-branch = "main"
-
-[repos]                    # 每個程式碼 repo 在你電腦的位置，dm repos --save 會幫你填
-"acme/billing-core" = "~/projects/billing-core"
-
 [capture]
 exclude = []               # 這些目錄裡的對話不收，例如 ["~/personal", "~/projects/customer-x"]
+
+[summary]                  # 自動摘要，用 dm setup --summary on 打開
+enabled = false
+model = "sonnet"           # 也可以填 haiku、opus，或完整的模型名稱
 
 [renamed]                  # repo 改名或換 owner：舊名 = 現在的名字
 "acme/billing" = "acme/billing-core"
 ```
 
+改了馬上生效，不用重開。`exclude` 裡寫完整路徑（`~/` 開頭也可以），目錄之間用逗號隔開；底下的子目錄都算，不能用 `*`。
+檔案寫錯的話，收對話跟搜尋都會先停下來，免得把你排除的目錄也收進來：讀不懂、少了逗號、路徑不完整，或有不認得的名字（可能是打錯）都算。
+開 session 時 AI 會告訴你哪裡錯，修好之後會補收。
+
 repo 的名字取自 git remote。改名或換 owner 之後，改名前存的對話跟卡片還掛在舊名底下，在這個 repo 裡搜尋時不會排前面，
 `--here` 也找不到。在 `[renamed]` 寫一行就好，存著的資料不會被改；同一個目錄出現兩個名字時，`dm setup` 會印出要加的那一行。
+
+### 自動摘要
+
+| 指令 | 做什麼 |
+|---|---|
+| `dm setup --summary on` | 打開；之後不用再管 |
+| `dm summarize --since 2026-10-01` | 選配：補整理以前的對話，先看要花多少 |
+| `dm summarize --session <id> --again` | 哪一段整理得不好，就重寫那一段 |
+| `dm setup --summary off` | 關掉；已經整理好的還在，照樣搜得到 |
+
+- **什麼時候整理**：對話安靜 30 分鐘後，由下一次開 session 或下一次回覆順便觸發，所以當天最後一段會等到你下次打開工具才整理。
+  一個對話開好幾天，就一天一則。同一天又接著聊，等它安靜 3 小時再把那天的從頭重寫一次。
+- **花多少**：一段對話平均約 2 萬 token（實測 24 段用了 437K）；重寫的那次要再花一次。主題每次都用它全部的摘要重寫，所以愈長愈貴，很長的一天最多重寫一次。背景只看最近 7 天，剛打開不會一口氣整理好幾個月。
+- **失敗的話**（離線、額度用完）：隔一小時再試；同一段連續失敗 8 次後，改成一天試一次，不想等就自己跑 `dm summarize`。連續失敗超過一天，開 session 時 AI 會跟你說。
+- **為什麼預設 sonnet**：用同樣的 9 段真實對話比過，haiku 把當時否決的做法寫成現況，而且慢一倍。
+- **會寫錯**：摘要跟主題都沒有人看過，內容裡會標明。原始對話都還在，要緊的事用 `dm session` 對一下。
+- **會送出去**：由你的 `claude` 來寫，所以對話內容（遮過機密）會送給 Anthropic，Codex 的對話也一樣，因此要有 Claude Code。
+  不想送的目錄寫進 `[capture] exclude`。專案自己的 `.claude/settings.json` 設的連線方式不會被拿來用，免得別的專案的對話送到那裡；
+  對話進行中它被改掉（例如換了 branch）也一樣，因為設過哪些名稱都先記下來了。
+  對話待過的目錄已經刪掉的話，就分不出哪些是它設的，所以那段對話不會啟動整理，等你開別的 session 再做。
+  用 `/cd` 離開這種專案之後，要重開 Claude Code 才算真的離開；只用 `/clear`，它設的連線方式還在，這裡也看不出來。
 
 ---
 
 ## 隱私與資料放在哪
 
-| 東西 | 放哪 | 誰看得到 |
-|---|---|---|
-| 原始對話 | `~/.dev-memory/memory.db` | **只有你**，永遠不會提交 |
-| 設定、程式碼的本機路徑 | `~/.dev-memory/config.toml` | **只有你** |
-| hook 的錯誤紀錄 | `~/.dev-memory/hook.log` | **只有你** |
-| 卡片 | 本機；團隊模式下送進文件庫的 `records/` | 個人模式只有你；團隊模式是有 repo 權限的人 |
-| 文件 | 團隊文件庫 | 有 repo 權限的人 |
+| 東西 | 放哪 |
+|---|---|
+| 對話、摘要、主題、卡片 | `~/.dev-memory/memory.db` |
+| 設定 | `~/.dev-memory/config.toml` |
+| hook 的錯誤紀錄 | `~/.dev-memory/hook.log` |
 
-**plugin 本身不用任何帳密**：設定檔只有路徑跟搜尋模式，GitHub 用你原本的 `gh` 或 SSH 登入。個人模式平常不會連網。
+全部只有你看得到：`~/.dev-memory/` 這個目錄只有你的帳號進得去，同一台電腦的其他帳號讀不到，也不會進任何 git repo。
+內容離開電腦只有兩種情況：
+
+- **打開自動摘要**：對話內容（遮過機密）會送給 Anthropic 整理。
+- **AI 查了記憶**：找到的那幾段會進到當時的對話，跟你自己貼給它一樣，會送到那個工具的服務商。兩個工具共用一份記憶，所以在 Codex 裡查到 Claude Code 的對話，那段就會送給 OpenAI；別的專案的也一樣。不能這樣的內容，用下面的 `exclude` 整個不收。
+
+| 對話從哪裡收 | 兩個工具自己存的對話紀錄：`~/.claude/projects/`、`~/.codex/sessions/`；設了 `CLAUDE_CONFIG_DIR`、`CODEX_HOME` 就從那裡收 |
+|---|---|
+| **收** | 你打的字（AI 還在忙的時候打的也算）、AI 回的文字，還有時間、目錄、repo 跟 branch。Claude Code 還有：AI 用選單問你的問題跟你的回答、它提出來給你核准的計畫、你拒絕某個動作時寫的理由 |
+| **不收** | 工具的輸出、AI 的 thinking、圖片、子代理的對話、在輸入框用 `!` 跑的指令跟它的輸出；Claude Code 的斜線指令（連同寫在後面的字）、它壓縮對話時寫的前情提要、Codex 自己加進對話的 AGENTS.md 跟環境資訊、你在 Codex 的選單裡選的回答 |
+
+**plugin 本身不用任何帳密**：設定檔只有路徑跟開關。沒開自動摘要的話，plugin 自己完全不會連網。
 要小心的是**對話內容**：你貼過的 token、連線字串會跟著對話被收進來。所以：
 
-- **收進來之前先遮掉**：AWS key、GitHub／Slack token、私鑰、`password = "..."`、URL 裡的帳密，存進去的是 `[REDACTED:種類]`。
-  會有誤遮，寧可多遮。遮罩功能出現之前就收進來的對話，`dm setup` 會提醒，用 `dm redact` 補遮。
-- **整個目錄不收**：客戶的程式、私人專案，寫進設定檔的 `[capture] exclude`。路徑照字面比對，大小寫要跟實際一樣。
+- **存進來之前先遮掉**，對話跟卡片都是：AWS、GitHub、GitLab、Slack、npm、Stripe、Google、Anthropic、OpenAI 的 key，`Bearer` token、JWT、私鑰、
+  `password: ...` 跟 `DB_PASSWORD=...` 這類設定、「密碼是 …」「token 是 …」這種講法、URL 裡的帳密，存進去的是 `[REDACTED:種類]`。
+  沒加引號的值要有數字才認得出來（`DB_PASSWORD=...` 這種全大寫的不用）。會有誤遮，寧可多遮；認不得的格式遮不到。
+  規則變多之前就存進來的，`dm setup` 會提醒，用 `dm redact` 補遮。
+- **整個目錄不收**：客戶的程式、私人專案，寫進設定檔的 `[capture] exclude`。大小寫要跟實際一樣；寫連結（symlink）的路徑也可以。
   `~/.claude-mem`（另一個記憶工具跑自動 session 的地方）不用寫，一律不收。
   設定只影響之後的對話；已經收進來的用 `dm forget --excluded` 清掉，`dm setup` 會提醒。
 - **事後刪掉**：某段對話、某個目錄、某天以前的對話，或存錯的卡片，用 `dm forget`。它先列出會刪什麼，加 `--yes`
-  才真的刪，刪了就回不來。已經送到團隊 repo 的卡片不能刪；決定改了，就存一張新卡片取代它。
-- **收的只有你打的字跟 AI 回的文字**，工具的輸出跟 AI 的 thinking 本來就不收。在輸入框用 `!` 跑的指令跟它的輸出也不收；
-  這個版本之前收進來的，用 `dm forget --commands` 清掉，`dm setup` 會提醒。
-- **要送給團隊的東西擋兩次**：本機審核頁掃到疑似金鑰就不給核准，文件庫的 CI 再用 gitleaks 掃一次。
+  才真的刪，刪了就回不來。決定改了不用刪舊卡片，存一張新的取代它就好。
+- **`forget` 清的是 dev-memory 這一份**，刪掉的不會再收進來，對話檔搬了位置、或從那段對話分岔出去也一樣（只記下是哪段對話、什麼時間、誰說的，不留內容）。
+  工具自己的原始對話檔（`~/.claude/projects/`、`~/.codex/sessions/`）還留著同一段話：刪的是機密的話，那個檔案也要刪掉，
+  從那段對話分岔出去的檔案也是，機密本身也要換掉。資料庫裡還會留著的只有對話檔的路徑，跟專案設定過的變數名稱（不含值）。
+  檔名裡有對話的 id，就是搜尋結果 `claude-code:3f2a:1` 中間那段；刪了就查不到，所以先記下來。
+  在 Codex 回頭改寫前面某一句再送出，之後會算成另一段對話，兩段都要刪。
+- **請 AI 刪機密時，不要把機密再打一次**，說「我貼過的那組門禁碼」就好：你打的這句要求也是對話，回覆完就會存進來。
+  已經打了的話，等它回覆完，自己在終端機搜出那一則，用 `dm forget --turn <編號>` 刪掉。
+- **舊版收進來、但不是你說的話**：`!` 指令跟輸出（0.12.0 之前）、Codex 的 AGENTS.md 跟環境資訊（1.0.0 之前）。用 `dm forget --commands` 清掉，`dm setup` 會提醒。
 
-**`memory.db` 要備份。** Claude Code 預設 30 天就刪掉原始對話檔，之後舊對話只剩這一份；個人模式的卡片也只存在這裡。
-放進 Time Machine，或定期跑 `sqlite3 ~/.dev-memory/memory.db ".backup <備份路徑>"`。不要為了「重建」刪掉它。
+### 備份、還原、換電腦
+
+**`memory.db` 要備份。** Claude Code 預設 30 天就刪掉原始對話檔，之後舊對話只剩這一份；卡片也只存在這裡。
+不要為了「重建」刪掉它。放進 Time Machine，或定期跑下面這行；設定檔 `config.toml` 也一起留一份。
+
+```bash
+(umask 077; sqlite3 ~/.dev-memory/memory.db ".backup '$HOME/dev-memory-backup.db'")
+```
+
+備份就是你全部的對話，`umask 077` 讓它只有你讀得到（以前做過的備份，先對那個檔案跑 `chmod 600`）。Linux 沒有 `sqlite3` 指令的話要先裝。
+
+還原，或搬到另一台電腦（先把 `~/.dev-memory/config.toml` 帶過去，再裝好 plugin、開過一次 session）：**先關掉 Claude Code 跟 Codex**，把現在的移到旁邊，再把備份放進去。
+`memory.db-wal`、`memory.db-shm` 要跟著一起移，不然舊的內容會混進來；下面這樣寫就會一起移。
+
+```bash
+old=~/dev-memory-old-$(date +%Y%m%d-%H%M%S)
+ls ~/dev-memory-backup.db && mkdir -m 700 "$old" && mv ~/.dev-memory/memory.db* "$old"/ && cp ~/dev-memory-backup.db ~/.dev-memory/memory.db
+```
+
+確認沒問題之後，移到旁邊的 `~/dev-memory-old-…` 可以自己刪掉。備份之後的對話，只要原始對話檔還在，下次開 session 會自動補收。
+備份裡還留著你後來用 `forget` 刪掉的內容，還原就會回來；刪的是機密的話，舊備份也要一起處理。
+
+---
+
+## 更新、升級、移除
+
+### 更新
+
+**現在裝的是 0.12 或更早的話，先看[下一節](#從-012-或更早的版本升級)**：更新後第一次開 session 就會升級資料庫，退不回來，要先備份。
+
+Claude Code：
+
+```bash
+claude plugin marketplace update dev-memory && claude plugin update dev-memory
+```
+
+Codex：
+
+```bash
+codex plugin marketplace upgrade dev-memory && codex plugin add dev-memory@dev-memory
+```
+
+前半段是去抓新版，不能省：少了它，後半段會說已經是最新版。更新完**重開 session** 才生效。兩個工具都有裝的話，**兩邊都要更新**：它們共用同一個資料庫，舊的那份可能認不得新的格式。
+Codex 更新完還要再輸入一次 `/hooks`，重新信任 dev-memory 的 hook：plugin 的內容一變，Codex 就會停掉它們。
+Codex 版如果當初是用 clone 下來的資料夾裝的，前半段換成在那個資料夾裡 `git pull`。
+
+### 從 0.12 或更早的版本升級
+
+1.0.0 起是**個人版**：拿掉團隊文件庫、審核頁跟寫文件的功能，只留長期記憶。
+
+1. 先[備份](#備份還原換電腦)。**資料庫升上去，舊版就不能用了**，要退回只能靠備份。還沒送出去的卡片跟文件草稿，先用 0.12 送完。
+2. 兩個工具都更新，再重開 session。資料庫會自動升級，1.8 萬則訊息實測約 1.5 秒。
+   只更新一個的話，還是舊版的那個**不會再收對話**，也存不進卡片、不能用日期搜尋，但它的 `setup` 看不出來。漏掉的，新版的那個下次開 session 會補收。
+3. 跑 `~/.dev-memory/bin/dm setup`，照它印的處理。
+4. 補回以前漏收的：`~/.dev-memory/bin/dm sweep --again`。AI 還在忙時你打的字、你在選單裡的回答、AI 提出來的計畫，0.12 都沒收到；
+   原始對話檔還在的（Claude Code 預設留 30 天）就補得回來。**以前用 `forget` 刪過東西的話先不要跑**：0.12 沒有記下刪了什麼，會一起回來。
+
+| 東西 | 升級後 |
+|---|---|
+| 對話、卡片 | 都還在。卡片現在用它提到的資料表、檔案、commit 也搜得到 |
+| Claude Code 壓縮對話時寫的前情提要 | 之後不再收。以前收的標成「使用者」說的，先留著：裡面可能引用了當時漏收的話 |
+| Codex 對話中途換到排除的目錄 | 之後不收。0.12 可能把其中幾句記在原本的目錄底下，`forget --excluded` 找不到；有這種情況就搜出來，用 `forget --turn` 刪 |
+| 從 Codex 對話分岔出去的對話 | 0.12 把抄過去的句子記成分岔的時間，`forget` 刪原句時不會一起刪到。跑過 `dm sweep --again` 就會改對，所以要刪東西的話先跑它 |
+| Codex 子代理的對話 | 之後不再收。0.12 收過的還在，不想留就用 `forget --session` 刪 |
+| 團隊文件 | 本來就在你的文件庫裡，不受影響；這裡的索引副本會清掉，所以不再搜得到 |
+| 卡片的送審狀態 | 拿掉，每張卡片都一樣是你自己的 |
+| 設定檔的 `[embedding]`、`[memory]`、`[repos]` | 會被忽略，可以自己刪掉 |
+| 文件庫旁邊的 `.dev-memory-worktrees` | 以前寫文件用的草稿資料夾，不會再用到。確定沒有還沒送出的草稿，就可以自己刪掉 |
+
+**要退回 0.12**：照下面拿掉 plugin，用 `claude plugin marketplace add xinqilin/dev-memory#v0.12.0`
+（Codex 是 `codex plugin marketplace add xinqilin/dev-memory@v0.12.0`）加回舊版，再安裝一次，然後[還原](#備份還原換電腦)升級前的備份。
+
+### 暫停或移除
+
+**暫停**
+
+- Claude Code：`claude plugin disable dev-memory`，用 `enable` 恢復。
+- Codex：在 `~/.codex/config.toml` 的 `[plugins."dev-memory@dev-memory"]` 底下，把 `enabled` 改成 `false`。
+
+**兩個工具都有裝的話，兩邊都要停**：任何一邊開 session，都會把兩個工具的新對話一起收進來。暫停的時候 AI 也查不到記憶。
+恢復之後，暫停期間的對話會補收（原始對話檔還在的話），所以不想被收的內容不能靠暫停，要寫進 `exclude`。
+
+**移除**
+
+Claude Code：
+
+```bash
+claude plugin uninstall dev-memory && claude plugin marketplace remove dev-memory
+```
+
+Codex：
+
+```bash
+codex plugin remove dev-memory@dev-memory && codex plugin marketplace remove dev-memory
+```
+
+移除 plugin **不會刪掉記憶**，都還在 `~/.dev-memory/`，之後裝回來就接得上。確定不要了，再自己刪掉：
+
+- `~/.dev-memory/` 這個資料夾
+- 你做過的備份，還有還原時移到旁邊的 `~/dev-memory-old-…`
+- shell 設定檔裡加 PATH 的那一行
 
 ---
 
@@ -285,22 +499,19 @@ repo 的名字取自 git remote。改名或換 owner 之後，改名前存的對
 | 症狀 | 原因 | 怎麼辦 |
 |---|---|---|
 | 完全沒在記錄 | `bun` 不在 PATH，hook 起不來 | `which bun`；從圖形介面啟動的工具可能拿不到 shell 的 PATH，改從終端機啟動試試 |
-| 記錄有時斷掉 | hook 出錯被吞掉了（它不能讓你的對話中斷） | `dm setup` 的 `hook` 那行會列出最近 7 天的失敗；完整紀錄在 `~/.dev-memory/hook.log` |
-| Codex 沒在記錄 | hook 沒被信任 | 在 Codex 輸入 `/hooks` 信任 dev-memory 的 hook，然後重開 session |
-| 找不到 `dm` | 還沒開過 session，或 `~/.dev-memory/bin` 不在 PATH | 開一次 Claude Code／Codex，再照〈快速上手〉第 1 步加進 PATH |
-| `plugin update` 說已經是最新版 | 更新是看版本號決定的 | 版本號沒變就代表還沒有新版 |
+| 記錄有時斷掉 | hook 出錯被吞掉了（它不能讓你的對話中斷） | `dm setup` 的 `hook` 那行會說最近一次失敗，還沒恢復的都在 `~/.dev-memory/hook.log`。hook 恢復之後會自動補收漏掉的對話，並清掉自己的失敗紀錄 |
+| Codex 沒在記錄 | hook 沒被信任，或更新 plugin 之後還沒重新信任 | 在 Codex 輸入 `/hooks` 信任 dev-memory 的 hook，然後重開 session |
+| 找不到 `dm` | 還沒開過 session，或 `~/.dev-memory/bin` 不在 PATH | 開一次 Claude Code／Codex，然後打完整路徑 `~/.dev-memory/bin/dm`，或照〈快速上手〉第 1 步加進 PATH |
+| 說 `memory.db` 是較新版建的 | 兩個工具裝的 plugin 版本不一樣，舊的那份不敢寫 | 把舊的那個工具的 plugin 也更新，再重開 session |
+| 主題或摘要一直是空的 | 自動摘要預設是關的，或背景一直失敗 | `dm setup` 看「自動摘要」跟 `hook` 那兩行 |
+| `plugin update` 說已經是最新版，其實有新版 | 它只看上次抓下來的版本 | 先跑 `claude plugin marketplace update dev-memory`，再更新一次 |
+| 都沒在收對話，AI 說設定檔有問題 | `config.toml` 寫錯了，先停收 | 照訊息修好；中間漏掉的會自動補收 |
+| `setup` 的「對話格式」沒過 | Claude Code 或 Codex 換了對話檔的格式，這一版讀不懂 | 更新 dev-memory，再跑 `dm sweep --again` 把這段時間的補回來 |
 | 搜不到明明討論過的東西 | 說法差太多，或那段對話還沒收進來 | 換個說法再問一次；`dm sweep` 補收；`dm search <詞> --json` 看實際命中 |
-| 搜尋結果混著「No output necessary」、`<observation>` 這類句子 | 另一個記憶工具（claude-mem）的自動 session，在這個版本之前被收進來了 | `dm forget --excluded` 先看會刪什麼，確定再加 `--yes` |
-| 搜尋結果有 `<bash-input>`、`<bash-stdout>` 開頭的「使用者」發言 | 在輸入框用 `!` 跑的指令跟輸出，在這個版本之前被收進來了 | `dm forget --commands` 先看會刪什麼，確定再加 `--yes` |
-| `setup` 的「機密遮罩」沒過 | 有對話是在遮罩功能出現之前收的 | `dm redact` 先看，確定再加 `--yes` |
+| 搜尋結果混著「No output necessary」、`<observation>` 這類句子 | 另一個記憶工具（claude-mem）的自動 session，0.11.0 之前會收進來 | `dm forget --excluded` 先看會刪什麼，確定再加 `--yes` |
+| 搜尋結果有 `<bash-input>`、`# AGENTS.md instructions` 開頭的「使用者」發言 | `!` 指令跟輸出，或 Codex 自己加的內容，舊版會收進來 | `dm forget --commands` 先看會刪什麼，確定再加 `--yes` |
+| `setup` 的「機密遮罩」沒過 | 有內容是在現在這些遮罩規則之前存的 | `dm redact` 會列出哪幾筆、前後的字（機密已遮掉），確定不是誤遮再加 `--yes` |
 | `setup` 的「repo 名稱」沒過 | 同一個目錄先後出現兩個 repo 名稱，通常是 repo 改名或換了 owner | 是改名的話，把 `dm setup` 印的那一行加進設定檔的 `[renamed]` |
-| 寫文件時說找不到程式碼 | 設定檔的 `[repos]` 沒有那個 repo | `dm repos --save`；掃不到的它會印出要貼的那一行 |
-| 文件寫出來跟實際行為不符 | 讀到的分支不對 | 看 `repos.yaml` 的 `refs`：有的 repo `dev` 比 `main` 新，有的相反 |
-| merge 了卻搜不到新文件 | 還沒 `sync` | `dm sync`。開 session 時自動做的是補收對話，不是拉團隊文件 |
-| PR 在 GitHub 上關掉、沒有 merge | 那次送出的卡片卡在「已送出」 | `dm sync` 會發現並把卡片退回本機；工作區用 `dm ingest-discard --branch <b>` 清掉 |
-| 審核頁「核准」按不下去 | 有檢查沒過 | 看「檢查結果」分頁，點檔名跳過去修 |
-| 「送出 PR」是灰的 | 還沒 commit | 先按「核准並 commit」 |
-| `stale` 說查不到 | 那個程式碼 repo 沒 clone 在這台電腦，或本機沒有表上寫的分支 | `dm repos` 看要補哪一行；分支沒有就先 `git fetch` |
 
 ---
 
@@ -308,26 +519,35 @@ repo 的名字取自 git remote。改名或換 owner 之後，改名前存的對
 
 **跟其他 AI 記憶工具差在哪？**
 很多工具用 SQLite FTS5 預設的斷詞，它不會切中文，所以中文對話幾乎搜不到；也有工具用 AI 把每一步摘要成英文，成本高，
-而且摘要時可能把決定漏掉。dev-memory 存的是原文，先切好中文再建索引，背景不花任何 AI 額度，另外多了「讀程式碼寫文件、
-經過審核送 PR」這條團隊流程。如果你只用英文、想要全自動的摘要，其他工具可能更適合你。
+而且摘要時可能把決定漏掉。dev-memory 存的是原文，先切好中文再建索引；要摘要的話是一段對話一則，中文對話就用繁體中文寫，漏了還有原文可以查。
+如果你只用英文，其他工具可能更適合你。
 
 **為什麼沒有用 embedding（語意搜尋）？**
 搜尋結果是給 AI 看的，換個說法重搜這件事 AI 自己就會做；要搜的大多是程式識別字，這正是關鍵字排序（bm25）的強項；
-而且不用每個人多跑一個模型服務。搜不到的時候，也查得出是哪個詞沒對上。之後真的需要，可以再加上關鍵字跟語意兩種排序的融合，
-資料不用重收。完整的理由在[圖解完整版](https://bill-lin.dev/dev-memory/design.html)。
+而且不用每個人多跑一個模型服務。搜不到的時候，也查得出是哪個詞沒對上。所以是**評估過後暫時不做**，不是還沒做到；
+之後真的需要，加上去也不用重收資料。完整的理由在[圖解完整版](https://bill-lin.dev/dev-memory/design.html#embedding)。
 
 **為什麼用 SQLite，不用 PostgreSQL？**
-資料是每個人自己的，共享走 git；SQLite 就是一個檔案，FTS5 內建全文檢索，不用多開一個服務。
+資料是你自己的，SQLite 就是一個檔案，FTS5 內建全文檢索，不用多開一個服務。
 
 **會把我的程式碼或對話送去哪裡嗎？**
-plugin 自己不會。個人模式平常不會連網（只有 `setup` 會用 gh 確認登入狀態）；團隊模式只會用 git 跟 gh 操作你的文件庫。AI 的部分就是你原本在用的 Claude Code 或 Codex。
+兩種情況會（[細節](#隱私與資料放在哪)），其他時候 plugin 不會連網：
+
+- 打開自動摘要：對話內容（遮過機密）會透過你的 `claude` 送給 Anthropic，包括在 Codex 裡的對話。
+- AI 查了記憶：找到的那幾段會進到你當時的對話，跟你平常講的話一樣送給那個工具的服務商。
 
 **會多花多少 AI 額度？**
-背景存對話不花。每個 session 常駐約 300 多 token：五個 skill 各一兩行說明（讓 AI 知道什麼時候該叫它），
-加上 session 開頭一小段說明。寫文件的花費就跟一般對話一樣，主要看讀了多少程式碼。
+背景存對話不花。自動摘要預設關著，打開後一段對話平均約 2 萬 token。每個 session 常駐約 1,000 token：三個 skill 各一兩行說明（讓 AI 知道什麼時候該叫它）、
+session 開頭一小段說明，還有兩個搜尋工具的定義。
 
-**可以改 AI 寫文件的方式嗎？**
-可以，改文件庫裡的 `schema.md` 就好，不用改程式，也不用等新版。
+**找得到多久以前的對話？**
+裝好之前的，看原始對話檔還剩多少：Claude Code 預設留 30 天，裝好後第一次開 session 會全部收進來。裝好之後的會一直留著，除非你自己刪。
+
+**會佔多少空間？**
+實測 1.8 萬則訊息約 130 MB。
+
+**以前的團隊功能呢？**
+1.0.0 起拿掉了，只留長期記憶；之前存的卡片都還在。看[從 0.12 或更早的版本升級](#從-012-或更早的版本升級)。
 
 ---
 
@@ -335,10 +555,10 @@ plugin 自己不會。個人模式平常不會連網（只有 `setup` 會用 gh 
 
 | | |
 |---|---|
-| 可以用 | 自動收對話、中文搜尋、整段對話回讀、時間篩選、存卡片、收工整理、事後刪除與補遮、個人模式、讀程式碼寫文件、本機審核頁、送 PR、lint、文件過時偵測 |
-| 實際用過 | 在 Claude Code 上端對端跑過兩次真實的文件 PR |
-| 還沒驗證 | Codex 的 hook 在真實 session 裡的表現；Windows；日文、韓文 |
-| 還沒做 | 語意搜尋；評測集目前只有 5 題範例 |
+| 可以用 | 自動收對話、中文搜尋、自動摘要跟主題、整段對話回讀、時間篩選、存卡片、收工整理、事後刪除與補遮 |
+| 還沒驗證 | 用 Codex 寫摘要（目前只用 Claude）；Windows；日文、韓文。Codex 的 hook 用 Codex 0.180.0 跑過，接的是假模型 |
+| 評估後暫不做 | 語意搜尋（[理由](https://bill-lin.dev/dev-memory/design.html#embedding)） |
+| 還不夠 | 評測集目前只有 5 題範例 |
 
 ---
 
@@ -348,44 +568,59 @@ plugin 自己不會。個人模式平常不會連網（只有 `setup` 會用 gh 
 git clone https://github.com/xinqilin/dev-memory.git
 cd dev-memory/plugins/dev-memory
 bun install
-bun test            # 211 個測試
-bun run build       # 改了 src/ 要重新打包 dist/
+bun run check
+bun run test
+bun run build
 ```
 
-用本機的版本測試：`claude --plugin-dir ./plugins/dev-memory`，或 `claude plugin marketplace add <clone 的路徑>`。
+`check` 檢查型別；`build` 重新打包 `dist/`，改了 `src/` 就要跑。
+
+測試不會碰到你自己的記憶。要手動試改過的版本，**先換掉下面這幾個位置**，不然用的是真的 `~/.dev-memory`；資料庫格式有改的話，還會被升上去、退不回來。
+
+```bash
+export DEV_MEMORY_HOME=$(mktemp -d)
+export DEV_MEMORY_CLAUDE_ROOT="$DEV_MEMORY_HOME/claude"
+export DEV_MEMORY_CODEX_ROOT="$DEV_MEMORY_HOME/codex"
+```
+
+依序代替 `~/.dev-memory`、`~/.claude/projects`、`~/.codex/sessions`；後兩個可以指到放測試對話的資料夾。
+設好之後用 `bun src/cli.ts <指令>` 跑指令，或用 `claude --plugin-dir .` 開一個用這份 plugin 的 session。
 
 ```
 .claude-plugin/marketplace.json     # Claude Code 的 marketplace
 .agents/plugins/marketplace.json    # Codex 的 marketplace
+package.json、bun.lock              # 開發時裝套件用的
 plugins/dev-memory/
 ├── .claude-plugin/plugin.json      # Claude Code 讀這份
 ├── plugin.json                     # Codex 讀這份
 ├── .mcp.json / mcp.json            # Claude Code 只讀前者，Codex 只讀後者，兩份都要留
 ├── hooks/hooks.json                # 兩邊共用：SessionStart 補收對話、Stop 每回合增量存檔
-├── skills/                         # mem-search、mem-save、mem-setup、wiki-ingest、wiki-lint
+├── skills/                         # mem-search、mem-save、mem-setup
 ├── src/
 │   ├── cli.ts                      # 所有功能的入口
 │   ├── mcp-server.ts               # memory_search / memory_get
 │   ├── hooks/                      # session-start、stop
 │   ├── adapters/                   # 兩個工具的對話紀錄 → 同一種格式
-│   ├── review/                     # 本機審核頁
-│   └── core/                       # 資料庫、斷詞、搜尋、同步、worktree、lint…
-├── dist/                           # 打包好的 MCP server 跟審核頁，要 commit 進 repo
+│   └── core/                       # 資料庫、斷詞、搜尋、摘要、遮罩…
+├── eval/queries.example.yaml       # 評測集的範例
+├── dist/                           # 打包好的 MCP server，要 commit 進 repo
 └── test/
-templates/memory-repo/              # init-repo 會複製到文件庫的骨架
 ```
 
 **發版**：把 `plugin.json`、`.claude-plugin/plugin.json`、`package.json` 三個版本號一起改 → `bun run build`
-（MCP server 會帶版本號，所以要在改完版本之後）→ `bun test` → commit。版本號沒變，使用者的 `plugin update` 就拉不到新版。
+（MCP server 會帶版本號，所以要在改完版本之後）→ `bun run check`、`bun run test` → commit。版本號沒變，使用者的 `plugin update` 就拉不到新版。
 
-CI（`.github/workflows/test.yml`）每次 push 都會跑全部測試，並檢查 `dist/` 有沒有跟上原始碼。
+CI（`.github/workflows/test.yml`）每次 push 都會跑型別檢查跟全部測試，檢查 `dist/` 有沒有跟上原始碼，再確認沒有 `node_modules` 也跑得起來。
 
 **幾條規則**：
 
 - skill 裡不能寫死任何一個工具專屬的 tool 名稱，因為要同時支援兩個工具
 - 使用者資料一律放 `~/.dev-memory/`
+- 不在使用者打開的 repo 裡啟動 `bun`：它會讀那裡的 `.env`、`bunfig.toml`、`tsconfig.json`，等於讓那個 repo 跑它的程式。每個入口都先 `cd` 到 plugin 目錄
 - 記憶、對話、真實資料**絕對不能進這個 repo**：plugin 會整包複製到每個安裝者的電腦
 - `dist/` 要 commit：從 git 安裝的人不會有 `node_modules`
+- `bun.lock` 要留在 repo 的根目錄：plugin 目錄裡有它的話，Claude Code 會在每台電腦上自己下載套件，但 `dist/` 裡都有了
+- 資料庫格式（`src/core/db.ts` 的 `MIGRATIONS`）發布之後只能往後加一版，不能改舊的：使用者的資料庫已經照舊的升過了
 - plugin 不自己安裝任何軟體
 
 ---

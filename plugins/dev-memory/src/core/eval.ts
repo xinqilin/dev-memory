@@ -1,7 +1,8 @@
-// Retrieval evaluation. Cases are written the way a teammate would ask the question, on purpose
+// Retrieval evaluation. Cases are written the way someone asks months later, on purpose
 // in different words from the stored text, so the numbers say something about real recall.
 import type { Database } from "bun:sqlite";
-import { type Kind, readEntry, search } from "./search";
+import { readEntry, search } from "./search";
+import type { Kind } from "./fts";
 
 export interface EvalCase {
   id: string;
@@ -72,12 +73,9 @@ export function runEval(db: Database, cases: EvalCase[], limit = 5): EvalReport 
  * stored text. So these are a starting point for a person to rewrite, never a finished suite.
  */
 export function suggestCases(db: Database, limit = 30): string {
-  const rows = [
-    ...(db.query("select 'page' as kind, path as ref, title, body from page where status != 'superseded' order by updated desc limit ?").all(limit) as any[]),
-    ...(db.query("select 'record' as kind, id as ref, title, body from record order by created_at desc limit ?").all(limit) as any[]),
-  ].slice(0, limit);
+  const rows = db.query("select 'record' as kind, id as ref, title, body from record order by created_at desc limit ?").all(limit) as any[];
 
-  if (rows.length === 0) return "cases: []\n# 記憶裡還沒有紀錄或頁面，先 sweep 或 sync 再來。\n";
+  if (rows.length === 0) return "cases: []\n# 記憶裡還沒有卡片，先存幾張再來。\n";
 
   const lines = [
     "# 候選評測題目，從現有的記憶生出來的。",
