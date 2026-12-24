@@ -225,7 +225,8 @@ test("setup counts the conversations the background will not get to, and says ho
   });
   storeTurns(db, [said("old", 30), said("new", 1)]);
   db.close();
-  const { checks } = await runSetup({ sweep: false, summary: true });
+  const which = spyOn(Bun, "which").mockReturnValue("/bin/claude"); // the machine the tests run on may have none
+  const { checks } = await runSetup({ sweep: false, summary: true }).finally(() => which.mockRestore());
   const detail = checks.find((check) => check.name === "自動摘要")!.detail;
   expect(detail).toContain("還有 1 段對話沒整理");
   expect(detail).toMatch(/summarize --since \d{4}-\d{2}-\d{2}/);
